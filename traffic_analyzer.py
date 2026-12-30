@@ -11,6 +11,7 @@ from typing import Optional, Tuple, List
 
 import dpkt
 import struct
+import socket
 
 
 @dataclass
@@ -153,9 +154,12 @@ class PcapTrafficAnalyzer:
 
                 if not isinstance(eth.data, dpkt.ip.IP):
                     continue
-
+                
                 ip = eth.data
-                src_ip, dst_ip = str(ip.src), str(ip.dst)
+                # Decode IP addresses from binary format
+                src_ip = socket.inet_ntoa(ip.src.to_bytes(4, 'big'))
+                dst_ip = socket.inet_ntoa(ip.dst.to_bytes(4, 'big'))
+                
                 all_ips.add(src_ip)
                 all_ips.add(dst_ip)
 
@@ -254,10 +258,12 @@ class PcapTrafficAnalyzer:
 
                     if not isinstance(eth.data, dpkt.ip.IP):
                         continue
-
+                    
                     ip = eth.data
+                    # Decode IP addresses from binary format
+                    src_ip = socket.inet_ntoa(ip.src.to_bytes(4, 'big'))
+                    dst_ip = socket.inet_ntoa(ip.dst.to_bytes(4, 'big'))
 
-                    src_ip, dst_ip = str(ip.src), str(ip.dst)
                     all_ips.add(src_ip)
                     all_ips.add(dst_ip)
                     macs_found.add(eth.src.upper())
@@ -298,7 +304,9 @@ class PcapTrafficAnalyzer:
                         continue
 
                     ip = eth.data
-                    src_ip, dst_ip = str(ip.src), str(ip.dst)
+                    # Decode IP addresses from binary format
+                    src_ip = socket.inet_ntoa(ip.src.to_bytes(4, 'big'))
+                    dst_ip = socket.inet_ntoa(ip.dst.to_bytes(4, 'big'))
 
                     # Only process packets between our two hosts
                     if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
