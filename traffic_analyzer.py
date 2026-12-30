@@ -178,8 +178,8 @@ class PcapTrafficAnalyzer:
                 all_ips.add(src_ip)
                 all_ips.add(dst_ip)
 
-                macs_found.add(eth.src.upper())
-                macs_found.add(eth.dst.upper())
+                macs_found.add(eth.src.hex().upper())
+                macs_found.add(eth.dst.hex().upper())
 
                 packet_count += 1
 
@@ -234,8 +234,8 @@ class PcapTrafficAnalyzer:
 
                 parsed_packet = Packet(
                     timestamp=ts,
-                    src_mac=eth.src.upper(),
-                    dst_mac=eth.dst.upper(),
+                    src_mac=eth.src.hex().upper(),
+                    dst_mac=eth.dst.hex().upper(),
                     src_ip=src_ip,
                     dst_ip=dst_ip,
                     ip_id=int(ip.id),
@@ -307,8 +307,8 @@ class PcapTrafficAnalyzer:
 
                     all_ips.add(src_ip)
                     all_ips.add(dst_ip)
-                    macs_found.add(eth.src.upper())
-                    macs_found.add(eth.dst.upper())
+                    macs_found.add(eth.src.hex().upper())
+                    macs_found.add(eth.dst.hex().upper())
 
                     packet_count += 1
                     
@@ -366,8 +366,8 @@ class PcapTrafficAnalyzer:
                        and not (src_ip == self.host_b_ip and dst_ip == self.host_a_ip):
                         continue
 
-                    src_mac = eth.src.upper()
-                    dst_mac = eth.dst.upper()
+                    src_mac = eth.src.hex().upper()
+                    dst_mac = eth.dst.hex().upper()
 
                     layer4_info = ""
                     if isinstance(ip.data, dpkt.tcp.TCP):
