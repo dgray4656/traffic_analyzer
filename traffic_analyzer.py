@@ -126,29 +126,40 @@ class PcapTrafficAnalyzer:
         
         print(f"Loading packets from: {pcap_path}")
         
+        try:
+            # Try dpkt first (standard approach)
+            self._load_pcap_with_dpkt(path)
+            
+            if not self.packets:
+                # Fallback to raw parsing for Windows compatibility
+                print("dpkt failed, trying raw binary parser...")
+                self._load_pcap_raw(path)
+                
+        except Exception as e:
+            print(f"Error during pcap parsing: {e}")
+    
+    def _load_pcap_with_dpkt(self, path):
+        """Load pcap using dpkt's standard reader."""
         with open(path, "rb") as f:
             pcap = dpkt.pcap.Reader(f)
             
+            packet_count = 0
             for ts, buf in pcap:
                 eth = dpkt.ethernet.Ethernet(buf)
                 
-                # Check if we have IP layer
                 if not isinstance(eth.data, dpkt.ip.IP):
                     continue
                 
                 ip = eth.data
                 
-                # Only process packets between our two hosts
                 src_ip, dst_ip = str(ip.src), str(ip.dst)
                 if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
                    and not (src_ip == self.host_b_ip and dst_ip == self.host_a_ip):
                     continue
                 
-                # Extract MAC addresses
                 src_mac = eth.src.upper()
                 dst_mac = eth.dst.upper()
                 
-                # Parse TCP/UDP info
                 layer4_info = ""
                 if isinstance(ip.data, dpkt.tcp.TCP):
                     tcp = ip.data
@@ -170,8 +181,84 @@ class PcapTrafficAnalyzer:
                 )
                 
                 self.packets[src_ip].append(parsed_packet)
+            
+            print(f"Parsed {packet_count} packets total")
+    
+    def _load_pcap_raw(self, path):
+        """Raw binary pcap parser - Windows compatible."""
+        import struct
         
-        print(f"Parsed {sum(len(pkts) for pkts in self.packets.values())} packets total")
+        # Read pcap global header (24 bytes)
+        with open(path, "rb") as f:
+            magic = struct.unpack("<I", f.read(4))[0]
+            
+            # Check endianness
+            if magic == 0xa1b2c3d4:
+                endian = ">"  # Big endian (network order)
+            elif magic == 0xd4c3b2a1:
+                endian = "<"  # Little endian
+            else:
+                print(f"Invalid pcap magic number: {hex(magic)}")
+                return
+            
+            ts_sec, ts_usec, snaplen, netmask = struct.unpack(endian + "IIII", f.read(16))
+            
+            # Read packets
+            packet_count = 0
+            while True:
+                header = f.read(16)
+                if len(header) < 16 or header == b"":
+                    break
+                
+                ts_sec, ts_usec, incl_len, orig_len = struct.unpack(endian + "IIII", header)
+                
+                data = f.read(incl_len)
+                if len(data) < 14:  # Minimum Ethernet frame
+                    continue
+                
+                try:
+                    eth = dpkt.ethernet.Ethernet(bytes(data))
+                    
+                    if not isinstance(eth.data, dpkt.ip.IP):
+                        continue
+                    
+                    ip = eth.data
+                    
+                    src_ip, dst_ip = str(ip.src), str(ip.dst)
+                    if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
+                       and not (src_ip == self.host_b_ip and dst_ip == self.host_a_ip):
+                        continue
+                    
+                    src_mac = eth.src.upper()
+                    dst_mac = eth.dst.upper()
+                    
+                    layer4_info = ""
+                    if isinstance(ip.data, dpkt.tcp.TCP):
+                        tcp = ip.data
+                        layer4_info = f"TCP {tcp.sport}->{tcp.dport}"
+                    elif isinstance(ip.data, dpkt.udp.UDP):
+                        udp = ip.data
+                        layer4_info = f"UDP {udp.sport}->{udp.dport}"
+                    
+                    parsed_packet = Packet(
+                        timestamp=ts_sec + ts_usec / 1000000.0,
+                        src_mac=src_mac,
+                        dst_mac=dst_mac,
+                        src_ip=src_ip,
+                        dst_ip=dst_ip,
+                        ip_id=int(ip.id),
+                        protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
+                        layer3_len=len(ip.data),
+                        layer4_info=layer4_info
+                    )
+                    
+                    self.packets[src_ip].append(parsed_packet)
+                    packet_count += 1
+                    
+                except Exception:
+                    continue
+            
+            print(f"Parsed {packet_count} packets total")
         if not self.packets:
             print("Warning: No packets found between the specified hosts.")
     
