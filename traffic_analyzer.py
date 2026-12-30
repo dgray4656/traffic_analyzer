@@ -5,6 +5,7 @@ import argparse
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from os import getenv as get_env
 from pathlib import Path
 from typing import Optional, Tuple, List
 
@@ -89,8 +90,7 @@ class PcapTrafficAnalyzer:
     
     def _get_env(self, key: str) -> str:
         """Get environment variable with error handling."""
-        import os
-        value = os.getenv(key)
+        value = get_env(key)
         if not value:
             raise ValueError(f"Missing required environment variable: {key}")
         return value
@@ -110,7 +110,7 @@ class PcapTrafficAnalyzer:
                 missing.append(var)
         
         for var in mac_vars:
-            value = os.getenv(var, "").upper()
+            value = get_env(var, "").upper()
             # Basic MAC address format validation (XX:XX:XX:XX:XX:XX)
             if not value or len(value.split(":")) != 6 or any(not c.isdigit() and c.lower() not in "abcdef" for c in value.replace(":", "")):
                 missing.append(var)
