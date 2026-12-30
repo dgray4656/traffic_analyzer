@@ -175,10 +175,14 @@ class PcapTrafficAnalyzer:
                     continue
                 
                 ip = eth.data
-                # Decode IP addresses from binary format (dpkt stores them as 32-bit ints in network byte order)
-                src_ip = socket.inet_ntoa(struct.pack('!I', ip.src))
-                dst_ip = socket.inet_ntoa(struct.pack('!I', ip.dst))
-                
+                # Debug: Check IP field types - wrap with int() to handle any type
+                try:
+                    src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                    dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                except Exception as e2:
+                    print(f"DEBUG: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
+                    continue
+
                 all_ips.add(src_ip)
                 all_ips.add(dst_ip)
 
@@ -207,9 +211,13 @@ class PcapTrafficAnalyzer:
                     continue
                 
                 ip = eth.data
-                # Decode IP addresses from binary format (dpkt stores them as 32-bit ints in network byte order)
-                src_ip = socket.inet_ntoa(struct.pack('!I', ip.src))
-                dst_ip = socket.inet_ntoa(struct.pack('!I', ip.dst))
+                # Debug: Check IP field types - wrap with int() to handle any type
+                try:
+                    src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                    dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                except Exception as e2:
+                    print(f"DEBUG 2nd pass (load_pcap_with_dpkt): ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
+                    continue
 
                 # Only process packets between our two hosts
                 if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
@@ -281,9 +289,13 @@ class PcapTrafficAnalyzer:
                         continue
                     
                     ip = eth.data
-                    # Decode IP addresses from binary format (dpkt stores them as 32-bit ints in network byte order)
-                    src_ip = socket.inet_ntoa(struct.pack('!I', ip.src))
-                    dst_ip = socket.inet_ntoa(struct.pack('!I', ip.dst))
+                    # Debug: Check IP field types - wrap with int() to handle any type
+                    try:
+                        src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                        dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                    except Exception as e2:
+                        print(f"DEBUG raw: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
+                        continue
 
                     all_ips.add(src_ip)
                     all_ips.add(dst_ip)
@@ -291,10 +303,10 @@ class PcapTrafficAnalyzer:
                     macs_found.add(eth.dst.upper())
 
                     packet_count += 1
-
+                    
                 except Exception:
                     continue
-
+            
             print(f"Found {packet_count} total packets in pcap")
             if all_ips:
                 print(f"Unique IPs found: {sorted(all_ips)}")
@@ -325,9 +337,13 @@ class PcapTrafficAnalyzer:
                         continue
 
                     ip = eth.data
-                    # Decode IP addresses from binary format (dpkt stores them as 32-bit ints in network byte order)
-                    src_ip = socket.inet_ntoa(struct.pack('!I', ip.src))
-                    dst_ip = socket.inet_ntoa(struct.pack('!I', ip.dst))
+                    # Debug: Check IP field types - wrap with int() to handle any type
+                    try:
+                        src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                        dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                    except Exception as e2:
+                        print(f"DEBUG raw 2nd pass: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
+                        continue
 
                     # Only process packets between our two hosts
                     if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
