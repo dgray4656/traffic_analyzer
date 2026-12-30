@@ -1,0 +1,446 @@
+#!/usr/bin/env python3
+"""Pure Python traffic analyzer - no scapy dependency."""
+
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Optional, Tuple, List
+
+import dpkt
+import struct
+
+
+@dataclass
+class Packet:
+    """Represents a single packet with metadata."""
+    timestamp: float
+    src_mac: str
+    dst_mac: str
+    src_ip: str
+    dst_ip: str
+    ip_id: int
+    protocol: str
+    layer3_len: int
+    layer4_info: Optional[str] = None
+
+
+@dataclass
+class FlowStats:
+    """Statistics for a unidirectional flow."""
+    packets_sent: int = 0
+    packets_received: int = 0
+    bytes_sent: int = 0
+    bytes_received: int = 0
+    first_seen: float = field(default_factory=lambda: float('inf'))
+    last_seen: float = field(default_factory=lambda: float('-inf'))
+    latencies: List[float] = field(default_factory=list)
+    
+    @property
+    def duration(self) -> float:
+        return self.last_seen - self.first_seen if self.packets_sent > 1 else 0
+    
+    @property
+    def loss_rate(self) -> float:
+        """Calculate packet loss rate as percentage (0-100)."""
+        total = self.packets_sent + self.packets_received
+        lost = abs(self.packets_sent - self.packets_received)
+        return (lost / total * 100) if total > 0 else 0.0
+    
+    @property
+    def avg_latency_ms(self) -> float:
+        """Calculate average round-trip latency in milliseconds."""
+        if not self.latencies:
+            return 0.0
+        return sum(self.latencies) / len(self.latencies) * 1000
+    
+    @property
+    def min_latency_ms(self) -> float:
+        return min(self.latencies) * 1000 if self.latencies else 0.0
+    
+    @property
+    def max_latency_ms(self) -> float:
+        return max(self.latencies) * 1000 if self.latencies else 0.0
+
+
+class PcapTrafficAnalyzer:
+    """Analyzes pcap files for bidirectional traffic metrics using dpkt."""
+    
+    def __init__(self, config_path: str = ".env"):
+        import os
+        from dotenv import load_dotenv
+        load_dotenv(config_path)
+        
+        # Configuration from .env file
+        self.host_a_ip = self._get_env("HOST_A_IP")
+        self.host_b_ip = self._get_env("HOST_B_IP")
+        self.mac_a_port1 = self._get_env("MAC_A_PORT1")
+        self.mac_a_port2 = self._get_env("MAC_A_PORT2")
+        self.mac_b_port1 = self._get_env("MAC_B_PORT1")
+        self.mac_b_port2 = self._get_env("MAC_B_PORT2")
+        
+        # Validate configuration
+        self._validate_config()
+        
+        # Storage for packets and statistics
+        self.packets: dict[str, List[Packet]] = defaultdict(list)
+        self.stats: dict[str, FlowStats] = {}
+    
+    def _get_env(self, key: str) -> str:
+        """Get environment variable with error handling."""
+        import os
+        value = os.getenv(key)
+        if not value:
+            raise ValueError(f"Missing required environment variable: {key}")
+        return value
+    
+    def _validate_config(self):
+        """Validate that all required configuration is present."""
+        missing = []
+        
+        ip_vars = ["HOST_A_IP", "HOST_B_IP"]
+        mac_vars = [
+            "MAC_A_PORT1", "MAC_A_PORT2",
+            "MAC_B_PORT1", "MAC_B_PORT2"
+        ]
+        
+        for var in ip_vars:
+            if not self._get_env(var):
+                missing.append(var)
+        
+        for var in mac_vars:
+            value = os.getenv(var, "").upper()
+            # Basic MAC address format validation (XX:XX:XX:XX:XX:XX)
+            if not value or len(value.split(":")) != 6 or any(not c.isdigit() and c.lower() not in "abcdef" for c in value.replace(":", "")):
+                missing.append(var)
+        
+        if missing:
+            raise ValueError(f"Missing or invalid configuration variables: {', '.join(missing)}")
+    
+    def load_pcap(self, pcap_path: str):
+        """Load and parse the pcap file using dpkt."""
+        path = Path(pcap_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Pcap file not found: {pcap_path}")
+        
+        print(f"Loading packets from: {pcap_path}")
+        
+        with open(path, "rb") as f:
+            pcap = dpkt.pcap.Reader(f)
+            
+            for ts, buf in pcap:
+                eth = dpkt.ethernet.Ethernet(buf)
+                
+                # Check if we have IP layer
+                if not isinstance(eth.data, dpkt.ip.IP):
+                    continue
+                
+                ip = eth.data
+                
+                # Only process packets between our two hosts
+                src_ip, dst_ip = str(ip.src), str(ip.dst)
+                if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
+                   and not (src_ip == self.host_b_ip and dst_ip == self.host_a_ip):
+                    continue
+                
+                # Extract MAC addresses
+                src_mac = eth.src.upper()
+                dst_mac = eth.dst.upper()
+                
+                # Parse TCP/UDP info
+                layer4_info = ""
+                if isinstance(ip.data, dpkt.tcp.TCP):
+                    tcp = ip.data
+                    layer4_info = f"TCP {tcp.sport}->{tcp.dport}"
+                elif isinstance(ip.data, dpkt.udp.UDP):
+                    udp = ip.data
+                    layer4_info = f"UDP {udp.sport}->{udp.dport}"
+                
+                parsed_packet = Packet(
+                    timestamp=ts,
+                    src_mac=src_mac,
+                    dst_mac=dst_mac,
+                    src_ip=src_ip,
+                    dst_ip=dst_ip,
+                    ip_id=int(ip.id),
+                    protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
+                    layer3_len=len(ip.data),
+                    layer4_info=layer4_info
+                )
+                
+                self.packets[src_ip].append(parsed_packet)
+        
+        print(f"Parsed {len(list(self.packets.values())[0])} packets from Host A")
+    
+    def _determine_capture_port(self, src_mac: str) -> int:
+        """Determine which switchport a packet was captured from based on MAC address."""
+        mac_upper = src_mac.upper()
+        
+        if mac_upper == self.mac_a_port1.upper():
+            return 1
+        elif mac_upper == self.mac_a_port2.upper():
+            return 2
+        elif mac_upper == self.mac_b_port1.upper():
+            return 3
+        elif mac_upper == self.mac_b_port2.upper():
+            return 4
+        
+        # Unknown MAC - treat as port 0 (uncaptured)
+        print(f"Warning: Unknown MAC address at capture analysis: {src_mac}")
+        return 0
+    
+    def _match_packets_by_ip_id(self, packets_a: List[Packet], packets_b: List[Packet]) -> Tuple[List[Tuple[Packet, Packet]], List[Packet]]:
+        """
+        Match packets between two switchports using IP.ID field.
+        
+        Returns:
+            - matched_pairs: List of (packet_from_port1, packet_from_port2) tuples
+            - unmatched_packets: Remaining packets that couldn't be matched
+        """
+        # Group by direction and port
+        def group_by_direction_and_port(packets):
+            result = defaultdict(list)
+            for pkt in packets:
+                if pkt.src_ip == self.host_a_ip and pkt.dst_ip == self.host_b_ip:
+                    result['A->B'][self._determine_capture_port(pkt.src_mac)].append(pkt)
+                elif pkt.src_ip == self.host_b_ip and pkt.dst_ip == self.host_a_ip:
+                    result['B->A'][self._determine_capture_port(pkt.src_mac)].append(pkt)
+            return result
+        
+        matched_pairs = []
+        
+        # Match A->B direction (packets from Host A to Host B)
+        a_to_b_packets_a = [p for p in packets_a if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+        b_to_a_packets_b = [p for p in packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+        
+        # Group by capture port
+        def group_by_port(packets):
+            groups = defaultdict(list)
+            for pkt in packets:
+                port = self._determine_capture_port(pkt.src_mac)
+                groups[port].append(pkt)
+            return groups
+        
+        ports_a = group_by_port(a_to_b_packets_a)
+        ports_b = group_by_port(b_to_a_packets_b)
+        
+        # Match packets by IP.ID between the two switchports for each port pair
+        for port in [1, 2]:  # Port 1 and Port 2 pairs
+            if port in ports_a and port in ports_b:
+                for ip_id, pkt_a in ports_a[port].items():
+                    if ip_id in ports_b[port]:
+                        matched_pairs.append((pkt_a, ports_b[port][ip_id]))
+        
+        # Match B->A direction (packets from Host B to Host A)
+        b_to_a_packets_a = [p for p in packets_a if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+        a_to_b_packets_b = [p for p in packets_b if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+        
+        ports_a_rev = group_by_port(b_to_a_packets_a)
+        ports_b_rev = group_by_port(a_to_b_packets_b)
+        
+        for port in [1, 2]:  # Port 1 and Port 2 pairs
+            if port in ports_a_rev and port in ports_b_rev:
+                for ip_id, pkt_b in ports_a_rev[port].items():
+                    if ip_id in ports_b_rev[port]:
+                        matched_pairs.append((ports_b_rev[port][ip_id], pkt_b))
+        
+        return matched_pairs
+    
+    def calculate_flow_statistics(self):
+        """Calculate statistics for each unidirectional flow."""
+        flows = {}
+        
+        # Process A->B direction (Host A to Host B)
+        a_to_b_packets = [p for p in self.packets[self.host_a_ip] 
+                        if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+        
+        if a_to_b_packets:
+            flows['A->B'] = FlowStats()
+            for pkt in a_to_b_packets:
+                flow = flows['A->B']
+                flow.packets_sent += 1
+                flow.bytes_sent += (pkt.layer3_len + 20)  # IP header + payload
+                flow.first_seen = min(flow.first_seen, pkt.timestamp) if flow.first_seen != float('inf') else pkt.timestamp
+                flow.last_seen = max(flow.last_seen, pkt.timestamp)
+            
+            # Match with B's packets for latency calculation
+            matched_pairs = self._match_packets_by_ip_id(
+                a_to_b_packets, 
+                [p for p in self.packets[self.host_b_ip] 
+                 if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+            )
+            
+            # Calculate round-trip latency from matched pairs
+            for pkt_a, pkt_b in matched_pairs:
+                rt_delay = (pkt_b.timestamp - pkt_a.timestamp) * 1000  # Convert to ms
+                flows['A->B'].latencies.append(rt_delay)
+        
+        # Process B->A direction (Host B to Host A)
+        b_to_a_packets = [p for p in self.packets[self.host_b_ip] 
+                        if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+        
+        if b_to_a_packets:
+            flows['B->A'] = FlowStats()
+            for pkt in b_to_a_packets:
+                flow = flows['B->A']
+                flow.packets_sent += 1
+                flow.bytes_sent += (pkt.layer3_len + 20)  # IP header + payload
+                flow.first_seen = min(flow.first_seen, pkt.timestamp) if flow.first_seen != float('inf') else pkt.timestamp
+                flow.last_seen = max(flow.last_seen, pkt.timestamp)
+            
+            # Match with A's packets for latency calculation
+            matched_pairs = self._match_packets_by_ip_id(
+                b_to_a_packets, 
+                [p for p in self.packets[self.host_a_ip] 
+                 if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+            )
+            
+            # Calculate round-trip latency from matched pairs
+            for pkt_b, pkt_a in matched_pairs:
+                rt_delay = (pkt_a.timestamp - pkt_b.timestamp) * 1000  # Convert to ms
+                flows['B->A'].latencies.append(rt_delay)
+        
+        self.stats = flows
+    
+    def calculate_bandwidth(self):
+        """Calculate bandwidth for each flow."""
+        if not self.stats:
+            return
+        
+        for direction, stats in self.stats.items():
+            duration = stats.duration / 1000.0  # Convert to seconds
+            if duration > 0 and stats.packets_sent > 0:
+                stats.bandwidth_bps = (stats.bytes_sent * 8) / duration
+    
+    def print_results(self):
+        """Print analysis results in a formatted table."""
+        print("\n" + "="*80)
+        print("TRAFFIC ANALYSIS RESULTS")
+        print("="*80)
+        
+        if not self.stats:
+            print("No traffic data found between the specified hosts.")
+            return
+        
+        # Print per-direction statistics
+        print("\n--- Directional Statistics ---\n")
+        print(f"{'Direction':<12} {'Packets Sent':>12} {'Loss Rate %':>12} {'Avg Latency (ms)':>18} {'Bandwidth (Mbps)':>18}")
+        print("-"*74)
+        
+        for direction, stats in self.stats.items():
+            bandwidth_mbps = getattr(stats, 'bandwidth_bps', 0) / 1_000_000 if hasattr(stats, 'bandwidth_bps') else 0.0
+            loss_rate = f"{stats.loss_rate:.2f}" if hasattr(stats, 'loss_rate') else "N/A"
+            
+            print(f"{direction:<12} {stats.packets_sent:>12} {loss_rate:>12} {stats.avg_latency_ms:>18.3f} {bandwidth_mbps:>18.4f}")
+        
+        # Calculate round-trip (cumulative) statistics
+        if len(self.stats) >= 2:
+            print("\n--- Round-Trip (Cumulative) Statistics ---\n")
+            
+            # Combine stats from both directions
+            total_packets_sent = sum(s.packets_sent for s in self.stats.values())
+            total_bytes_sent = sum(getattr(s, 'bytes_sent', 0) for s in self.stats.values())
+            all_latencies = []
+            
+            for direction, stats in self.stats.items():
+                if hasattr(stats, 'latencies'):
+                    all_latencies.extend(stats.latencies)
+            
+            # Calculate cumulative loss rate (simplified: total mismatch / total)
+            total_sent = sum(s.packets_sent for s in self.stats.values())
+            total_received = sum(getattr(s, 'packets_received', 0) for s in self.stats.values())
+            total_lost = abs(total_sent - total_received)
+            cumulative_loss_rate = (total_lost / total_sent * 100) if total_sent > 0 else 0.0
+            
+            # Calculate overall duration and bandwidth
+            all_first_seen = [s.first_seen for s in self.stats.values() 
+                           if s.first_seen != float('inf')]
+            all_last_seen = [s.last_seen for s in self.stats.values()]
+            
+            overall_duration_sec = (max(all_last_seen) - min(all_first_seen)) / 1000.0 if all_first_seen and all_last_seen else 0
+            
+            cumulative_bandwidth_mbps = (total_bytes_sent * 8) / overall_duration_sec / 1_000_000 if overall_duration_sec > 0 else 0
+            
+            # Average latency across both directions
+            avg_rt_latency_ms = sum(all_latencies) / len(all_latencies) if all_latencies else 0.0
+            
+            print(f"{'Direction':<12} {'Packets Sent':>12} {'Loss Rate %':>12} {'Avg Latency (ms)':>18} {'Bandwidth (Mbps)':>18}")
+            print("-"*74)
+            print(f"CUMULATIVE    {total_packets_sent:>12} {cumulative_loss_rate:>12.2f}  {avg_rt_latency_ms:>18.3f}  {cumulative_bandwidth_mbps:>18.4f}")
+        
+        # Print detailed packet-by-packet analysis if requested or for debugging
+        print("\n--- Detailed Packet Analysis ---\n")
+        self._print_packet_details()
+    
+    def _print_packet_details(self):
+        """Print matched packet pairs with timing information."""
+        a_to_b_packets = [p for p in self.packets[self.host_a_ip] 
+                        if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+        
+        b_to_a_packets = [p for p in self.packets[self.host_b_ip] 
+                        if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+        
+        matched_pairs = self._match_packets_by_ip_id(a_to_b_packets, b_to_a_packets)
+        
+        print(f"Matched packet pairs: {len(matched_pairs)}\n")
+        print(f"{'IP.ID':>10} {'Port A MAC':<25} {'Port B MAC':<25} {'Delay (ms)':>14}")
+        print("-"*78)
+        
+        for pkt_a, pkt_b in matched_pairs:
+            delay_ms = round((pkt_b.timestamp - pkt_a.timestamp) * 1000, 3)
+            print(f"{pkt_a.ip_id:>10} {pkt_a.src_mac:<25} {pkt_b.src_mac:<25} {delay_ms:>14.3f}")
+
+
+def main():
+    """Main entry point."""
+    parser = argparse.ArgumentParser(
+        description="Analyze bidirectional traffic between two hosts in a pcap file"
+    )
+    parser.add_argument(
+        "--input", "-i",
+        required=True,
+        help="Path to the .pcap file to analyze"
+    )
+    
+    args = parser.parse_args()
+    
+    try:
+        analyzer = PcapTrafficAnalyzer()
+        
+        # Load and parse pcap file
+        print(f"Analyzing traffic between {analyzer.host_a_ip} and {analyzer.host_b_ip}")
+        analyzer.load_pcap(args.input)
+        
+        # Calculate statistics
+        print("Calculating flow statistics...")
+        analyzer.calculate_flow_statistics()
+        analyzer.calculate_bandwidth()
+        
+        # Print results
+        analyzer.print_results()
+        
+    except FileNotFoundError as e:
+        print(f"Error: {e}")
+        return 1
+    except ValueError as e:
+        print(f"Configuration Error: {e}")
+        print("\nPlease create a .env file with the following variables:")
+        print("HOST_A_IP=<source_ip>")
+        print("HOST_B_IP=<destination_ip>")
+        print("MAC_A_PORT1=<mac_at_port_1>")
+        print("MAC_A_PORT2=<mac_at_port_2>")
+        print("MAC_B_PORT1=<mac_of_host_b_at_port_1>")
+        print("MAC_B_PORT2=<mac_of_host_b_at_port_2>")
+        return 1
+    except Exception as e:
+        print(f"Unexpected error: {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+    
+    return 0
+
+
+if __name__ == "__main__":
+    exit(main())

@@ -1,0 +1,14 @@
+[project]
+name = "traffic-analyzer"
+version = "0.1.0"
+description = "Bidirectional network traffic analyzer for pcap files - calculates delay, loss, and bandwidth between two hosts captured from different switchports"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "dpkt>=1.9.8",
+    "python-dotenv>=1.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
