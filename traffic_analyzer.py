@@ -132,7 +132,7 @@ class PcapTrafficAnalyzer:
             # Check if this looks like a Windows path being used on Linux
             if '\\' in pcap_path and ':' in pcap_path.split('\\')[0]:
                 # Convert C:\foo\bar to /mnt/c/foo/bar or similar
-                drive, rest = pcap_path.split('\\\\', 1)
+                drive, rest = pcap_path.split('\\', 1)
                 normalized_path = f"/mnt/{drive.lower()}{rest}"
             else:
                 normalized_path = str(Path(pcap_path))
@@ -177,13 +177,15 @@ class PcapTrafficAnalyzer:
                 ip = eth.data
                 # Debug: Check IP field types - wrap with int() to handle any type
                 try:
-                    # Handle both bytes and integer formats from dpkt
+                    # Handle both bytes and integer formats from dpkt consistently
                     if isinstance(ip.src, bytes):
                         src_ip = socket.inet_ntoa(ip.src)
-                    elif isinstance(ip.dst, bytes):
-                        dst_ip = socket.inet_ntoa(ip.dst)
                     else:
                         src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                    
+                    if isinstance(ip.dst, bytes):
+                        dst_ip = socket.inet_ntoa(ip.dst)
+                    else:
                         dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                 except Exception as e2:
                     print(f"DEBUG: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
@@ -219,13 +221,15 @@ class PcapTrafficAnalyzer:
                 ip = eth.data
                 # Debug: Check IP field types - wrap with int() to handle any type
                 try:
-                    # Handle both bytes and integer formats from dpkt
+                    # Handle both bytes and integer formats from dpkt consistently
                     if isinstance(ip.src, bytes):
                         src_ip = socket.inet_ntoa(ip.src)
-                    elif isinstance(ip.dst, bytes):
-                        dst_ip = socket.inet_ntoa(ip.dst)
                     else:
                         src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                    
+                    if isinstance(ip.dst, bytes):
+                        dst_ip = socket.inet_ntoa(ip.dst)
+                    else:
                         dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                 except Exception as e2:
                     print(f"DEBUG 2nd pass (load_pcap_with_dpkt): ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
@@ -303,13 +307,15 @@ class PcapTrafficAnalyzer:
                     ip = eth.data
                     # Debug: Check IP field types - wrap with int() to handle any type
                     try:
-                        # Handle both bytes and integer formats from dpkt
+                        # Handle both bytes and integer formats from dpkt consistently
                         if isinstance(ip.src, bytes):
                             src_ip = socket.inet_ntoa(ip.src)
-                        elif isinstance(ip.dst, bytes):
-                            dst_ip = socket.inet_ntoa(ip.dst)
                         else:
                             src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                        
+                        if isinstance(ip.dst, bytes):
+                            dst_ip = socket.inet_ntoa(ip.dst)
+                        else:
                             dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                     except Exception as e2:
                         print(f"DEBUG raw: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
@@ -357,13 +363,15 @@ class PcapTrafficAnalyzer:
                     ip = eth.data
                     # Debug: Check IP field types - wrap with int() to handle any type
                     try:
-                        # Handle both bytes and integer formats from dpkt
+                        # Handle both bytes and integer formats from dpkt consistently
                         if isinstance(ip.src, bytes):
                             src_ip = socket.inet_ntoa(ip.src)
-                        elif isinstance(ip.dst, bytes):
-                            dst_ip = socket.inet_ntoa(ip.dst)
                         else:
                             src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                        
+                        if isinstance(ip.dst, bytes):
+                            dst_ip = socket.inet_ntoa(ip.dst)
+                        else:
                             dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                     except Exception as e2:
                         print(f"DEBUG raw 2nd pass: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
