@@ -156,9 +156,9 @@ class PcapTrafficAnalyzer:
                     continue
                 
                 ip = eth.data
-                # Decode IP addresses from binary format
-                src_ip = socket.inet_ntoa(ip.src.to_bytes(4, 'big'))
-                dst_ip = socket.inet_ntoa(ip.dst.to_bytes(4, 'big'))
+                # Decode IP addresses from binary format (dpkt stores them as 32-bit ints in network byte order)
+                src_ip = socket.inet_ntoa(struct.pack('!I', ip.src))
+                dst_ip = socket.inet_ntoa(struct.pack('!I', ip.dst))
                 
                 all_ips.add(src_ip)
                 all_ips.add(dst_ip)
@@ -304,9 +304,9 @@ class PcapTrafficAnalyzer:
                         continue
 
                     ip = eth.data
-                    # Decode IP addresses from binary format
-                    src_ip = socket.inet_ntoa(ip.src.to_bytes(4, 'big'))
-                    dst_ip = socket.inet_ntoa(ip.dst.to_bytes(4, 'big'))
+                    # Decode IP addresses from binary format (dpkt stores them as 32-bit ints in network byte order)
+                    src_ip = socket.inet_ntoa(struct.pack('!I', ip.src))
+                    dst_ip = socket.inet_ntoa(struct.pack('!I', ip.dst))
 
                     # Only process packets between our two hosts
                     if not (src_ip == self.host_a_ip and dst_ip == self.host_b_ip) \
