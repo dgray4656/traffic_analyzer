@@ -77,10 +77,17 @@ class PcapTrafficAnalyzer:
         # Configuration from .env file
         self.host_a_ip = self._get_env("HOST_A_IP")
         self.host_b_ip = self._get_env("HOST_B_IP")
-        self.mac_a_port1 = self._get_env("MAC_A_PORT1")
-        self.mac_a_port2 = self._get_env("MAC_A_PORT2")
-        self.mac_b_port1 = self._get_env("MAC_B_PORT1")
-        self.mac_b_port2 = self._get_env("MAC_B_PORT2")
+        
+        # Normalize MAC addresses by removing colons for comparison with pcap output
+        raw_mac_a_port1 = self._get_env("MAC_A_PORT1")
+        raw_mac_a_port2 = self._get_env("MAC_A_PORT2")
+        raw_mac_b_port1 = self._get_env("MAC_B_PORT1")
+        raw_mac_b_port2 = self._get_env("MAC_B_PORT2")
+        
+        self.mac_a_port1 = raw_mac_a_port1.upper().replace(":", "")
+        self.mac_a_port2 = raw_mac_a_port2.upper().replace(":", "")
+        self.mac_b_port1 = raw_mac_b_port1.upper().replace(":", "")
+        self.mac_b_port2 = raw_mac_b_port2.upper().replace(":", "")
 
         # Validate configuration
         self._validate_config()
@@ -111,9 +118,9 @@ class PcapTrafficAnalyzer:
                 missing.append(var)
 
         for var in mac_vars:
-            value = get_env(var, "").upper()
-            # Basic MAC address format validation (XX:XX:XX:XX:XX:XX)
-            if not value or len(value.split(":")) != 6 or any(not c.isdigit() and c.lower() not in "abcdef" for c in value.replace(":", "")):
+            value = get_env(var, "").upper().replace(":", "")
+            # Basic MAC address format validation (XX:XX:XX:XX:XX:XX or XXXXXXXXXX)
+            if not value or len(value) != 12:
                 missing.append(var)
 
         if missing:
@@ -402,13 +409,13 @@ class PcapTrafficAnalyzer:
         """Determine which switchport a packet was captured from based on MAC address."""
         mac_upper = src_mac.upper()
 
-        if mac_upper == self.mac_a_port1.upper():
+        if mac_upper == self.mac_a_port1:
             return 1
-        elif mac_upper == self.mac_a_port2.upper():
+        elif mac_upper == self.mac_a_port2:
             return 2
-        elif mac_upper == self.mac_b_port1.upper():
+        elif mac_upper == self.mac_b_port1:
             return 3
-        elif mac_upper == self.mac_b_port2.upper():
+        elif mac_upper == self.mac_b_port2:
             return 4
 
         # Unknown MAC - treat as port 0 (uncaptured)
