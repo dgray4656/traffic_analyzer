@@ -177,8 +177,14 @@ class PcapTrafficAnalyzer:
                 ip = eth.data
                 # Debug: Check IP field types - wrap with int() to handle any type
                 try:
-                    src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
-                    dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                    # Handle both bytes and integer formats from dpkt
+                    if isinstance(ip.src, bytes):
+                        src_ip = socket.inet_ntoa(ip.src)
+                    elif isinstance(ip.dst, bytes):
+                        dst_ip = socket.inet_ntoa(ip.dst)
+                    else:
+                        src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                        dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                 except Exception as e2:
                     print(f"DEBUG: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
                     continue
@@ -213,8 +219,14 @@ class PcapTrafficAnalyzer:
                 ip = eth.data
                 # Debug: Check IP field types - wrap with int() to handle any type
                 try:
-                    src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
-                    dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                    # Handle both bytes and integer formats from dpkt
+                    if isinstance(ip.src, bytes):
+                        src_ip = socket.inet_ntoa(ip.src)
+                    elif isinstance(ip.dst, bytes):
+                        dst_ip = socket.inet_ntoa(ip.dst)
+                    else:
+                        src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                        dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                 except Exception as e2:
                     print(f"DEBUG 2nd pass (load_pcap_with_dpkt): ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
                     continue
@@ -291,8 +303,14 @@ class PcapTrafficAnalyzer:
                     ip = eth.data
                     # Debug: Check IP field types - wrap with int() to handle any type
                     try:
-                        src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
-                        dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                        # Handle both bytes and integer formats from dpkt
+                        if isinstance(ip.src, bytes):
+                            src_ip = socket.inet_ntoa(ip.src)
+                        elif isinstance(ip.dst, bytes):
+                            dst_ip = socket.inet_ntoa(ip.dst)
+                        else:
+                            src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                            dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                     except Exception as e2:
                         print(f"DEBUG raw: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
                         continue
@@ -339,8 +357,14 @@ class PcapTrafficAnalyzer:
                     ip = eth.data
                     # Debug: Check IP field types - wrap with int() to handle any type
                     try:
-                        src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
-                        dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
+                        # Handle both bytes and integer formats from dpkt
+                        if isinstance(ip.src, bytes):
+                            src_ip = socket.inet_ntoa(ip.src)
+                        elif isinstance(ip.dst, bytes):
+                            dst_ip = socket.inet_ntoa(ip.dst)
+                        else:
+                            src_ip = socket.inet_ntoa(struct.pack('!I', int(ip.src)))
+                            dst_ip = socket.inet_ntoa(struct.pack('!I', int(ip.dst)))
                     except Exception as e2:
                         print(f"DEBUG raw 2nd pass: ip.src={ip.src!r} type={type(ip.src)}, error={e2}")
                         continue
