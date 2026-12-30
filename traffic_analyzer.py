@@ -154,12 +154,19 @@ class PcapTrafficAnalyzer:
         with open(path, "rb") as f:
             pcap = dpkt.pcap.Reader(f)
 
-            # First pass: collect all IPs and MACs for diagnostics
+            # First pass: collect all IPs and MACs for diagnostics (pre-load packets)
             packet_count = 0
+            
+            # Pre-read ALL packets into list to avoid EOF issue on second iteration
+            all_packets_list = []
+            with open(path, "rb") as f2:
+                pcap2 = dpkt.pcap.Reader(f2)
+                for ts, buf in pcap2:
+                    all_packets_list.append((ts, buf))
             all_ips = set()
             macs_found = set()
 
-            for ts, buf in pcap:
+            for ts, buf in all_packets_list:
                 eth = dpkt.ethernet.Ethernet(buf)
 
                 if not isinstance(eth.data, dpkt.ip.IP):
@@ -200,10 +207,17 @@ class PcapTrafficAnalyzer:
                 print(f"WARNING: Neither {self.host_a_ip} nor {self.host_b_ip} found in pcap!")
                 return
 
+            # Pre-load all packets to avoid EOF issue on second iteration
+            all_packets_list = []
+            with open(path, "rb") as f:
+                pcap2 = dpkt.pcap.Reader(f)
+                for ts, buf in pcap2:
+                    all_packets_list.append((ts, buf))
+
             # Second pass - filter for our hosts only
             filtered_count = 0
 
-            for ts, buf in pcap:
+            for ts, buf in all_packets_list:
                 eth = dpkt.ethernet.Ethernet(buf)
 
                 if not isinstance(eth.data, dpkt.ip.IP):
