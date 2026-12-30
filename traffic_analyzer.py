@@ -8,6 +8,7 @@ from datetime import datetime
 from os import getenv as get_env
 from pathlib import Path
 from typing import Optional, Tuple, List
+import os
 
 import dpkt
 import struct
