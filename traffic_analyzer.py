@@ -171,7 +171,9 @@ class PcapTrafficAnalyzer:
                 
                 self.packets[src_ip].append(parsed_packet)
         
-        print(f"Parsed {len(list(self.packets.values())[0])} packets from Host A")
+        print(f"Parsed {sum(len(pkts) for pkts in self.packets.values())} packets total")
+        if not self.packets:
+            print("Warning: No packets found between the specified hosts.")
     
     def _determine_capture_port(self, src_mac: str) -> int:
         """Determine which switchport a packet was captured from based on MAC address."""
@@ -411,6 +413,11 @@ def main():
         # Load and parse pcap file
         print(f"Analyzing traffic between {analyzer.host_a_ip} and {analyzer.host_b_ip}")
         analyzer.load_pcap(args.input)
+        
+        if not analyzer.packets:
+            print("Error: No packets found matching the configured hosts.")
+            print(f"  Configured: {analyzer.host_a_ip} <-> {analyzer.host_b_ip}")
+            return 1
         
         # Calculate statistics
         print("Calculating flow statistics...")
