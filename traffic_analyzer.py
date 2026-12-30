@@ -121,7 +121,22 @@ class PcapTrafficAnalyzer:
 
     def load_pcap(self, pcap_path: str):
         """Load and parse the pcap file using dpkt."""
-        path = Path(pcap_path)
+        # Normalize path for cross-platform compatibility (Windows paths on Linux)
+        if os.name == 'nt':
+            import ntpath as path_module
+            # Windows path - use as-is or convert to UNC if needed
+            normalized_path = str(Path(pcap_path))
+        else:
+            import posixpath as path_module
+            # Check if this looks like a Windows path being used on Linux
+            if '\\' in pcap_path and ':' in pcap_path.split('\\')[0]:
+                # Convert C:\foo\bar to /mnt/c/foo/bar or similar
+                drive, rest = pcap_path.split('\\\\', 1)
+                normalized_path = f"/mnt/{drive.lower()}{rest}"
+            else:
+                normalized_path = str(Path(pcap_path))
+
+        path = Path(normalized_path)
         if not path.exists():
             raise FileNotFoundError(f"Pcap file not found: {pcap_path}")
 
@@ -137,7 +152,10 @@ class PcapTrafficAnalyzer:
                 self._load_pcap_raw(path)
 
         except Exception as e:
+            import traceback
             print(f"Error during pcap parsing: {e}")
+            print("Traceback:")
+            traceback.print_exc()
 
     def _load_pcap_with_dpkt(self, path):
         """Load pcap using dpkt's standard reader."""
