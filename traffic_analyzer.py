@@ -490,14 +490,14 @@ class PcapTrafficAnalyzer:
         """
         matched_pairs = []
         
-        # Helper to extract 5-tuple key for matching (src_ip, src_port, dst_ip, dst_port, protocol)
+        # Helper to extract unique key for matching (5-tuple + IP.ID)
         def get_key(pkt):
-            """Extract a unique key for packets in the same TCP/UDP connection.
+            """Extract a unique key for packets in the same connection.
             
-            Key = (src_ip, src_port, dst_ip, dst_port, protocol)
-            This ensures we only match packets that are part of the same actual connection.
+            Key = (src_ip, src_port, dst_ip, dst_port, protocol, ip_id)
+            This ensures we match every individual packet, not just flows with same ports.
             """
-            return (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port, pkt.protocol)
+            return (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port, pkt.protocol, int(pkt.ip_id))
         
         # Determine capture port based on MAC address PAIR (both src and dst)
         def get_capture_port(pkt):
