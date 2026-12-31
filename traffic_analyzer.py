@@ -59,7 +59,7 @@ class FlowStats:
     @property
     def loss_rate(self) -> float:
         """Calculate packet loss rate as percentage (0-100)."""
-        total = self.packets_at_source_port + self.packets_at_dest_port
+        total = self.packets_at_source_port  # Use source count as denominator
         lost = abs(self.packets_at_source_port - self.packets_at_dest_port)
         return (lost / total * 100) if total > 0 else 0.0
 
@@ -506,6 +506,8 @@ class PcapTrafficAnalyzer:
         # Process A->B direction: Port 1 -> Port 2
         a_to_b_packets = [p for p in packets_a + packets_b if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
         
+        print(f"DEBUG A->B total packets: {len(a_to_b_packets)}")
+        
         # Group by port number (1 or 2)
         groups_by_port = {}
         for pkt in a_to_b_packets:
@@ -518,6 +520,8 @@ class PcapTrafficAnalyzer:
         # Match Port 1 packets with Port 2 packets by 5-tuple
         p1_packets_a_to_b = groups_by_port.get('a_to_b_p1', [])
         p2_packets_a_to_b = groups_by_port.get('a_to_b_p2', [])
+        
+        print(f"DEBUG A->B Port 1: {len(p1_packets_a_to_b)}, Port 2: {len(p2_packets_a_to_b)}")
         
         if p1_packets_a_to_b and p2_packets_a_to_b:
             # Build lookup by 5-tuple for Port 1 - store as list of packets per key
@@ -537,6 +541,7 @@ class PcapTrafficAnalyzer:
                 lookup_p2[key].append(pkt)
 
             # For each connection (5-tuple), match packets sequentially by timestamp
+            print(f"DEBUG A->B Port 1 unique keys: {len(lookup_p1)}, Port 2 unique keys: {len(lookup_p2)}")
             for key in lookup_p1.keys():
                 pkts_p1 = sorted(lookup_p1[key], key=lambda p: p.timestamp)
                 pkts_p2 = sorted(lookup_p2.get(key, []), key=lambda p: p.timestamp)
@@ -544,6 +549,8 @@ class PcapTrafficAnalyzer:
                 # Match consecutive packets (1-to-1 pairing based on timestamp order)
                 for pkt_p1, pkt_p2 in zip(pkts_p1, pkts_p2):
                     matched_pairs.append((pkt_p1, pkt_p2))
+        
+        print(f"DEBUG A->B matched pairs: {len(matched_pairs)}")
 
         # Process B->A direction (Host B to Host A)  
         b_to_a_packets = [p for p in packets_a + packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
