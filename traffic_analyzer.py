@@ -504,10 +504,12 @@ class PcapTrafficAnalyzer:
             return groups
 
         # Match within each direction - Port 1 with Port 2 for same connection (same 5-tuple!)
-        for direction, (p1_key, p2_key) in [
+        match_configs = [
             ('a_to_b', 'a_to_b_p1', 'a_to_b_p2'),
             ('b_to_a', 'b_to_a_p1', 'b_to_a_p2')
-        ]:
+        ]
+        
+        for direction, p1_key, p2_key in match_configs:
             packets_p1 = group_by_direction_and_port(packets_a)[p1_key]
             packets_p2 = group_by_direction_and_port(packets_b)[p2_key]
             
