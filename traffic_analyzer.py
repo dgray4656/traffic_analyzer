@@ -479,8 +479,9 @@ class PcapTrafficAnalyzer:
         
         # Helper to extract 5-tuple key for matching (src_ip, src_port, dst_ip, dst_port, protocol)
         def get_key(pkt):
-            if hasattr(pkt, "layer3") and pkt.layer3:
+            if hasattr(pkt, "layer3") and pkt.layer3 is not None:
                 l3 = pkt.layer3
+                
                 src_ip = getattr(l3, "src", None)
                 dst_ip = getattr(l3, "dst", None)
                 
@@ -489,8 +490,9 @@ class PcapTrafficAnalyzer:
                 dst_port = None
                 protocol = 0
                 
-                if hasattr(pkt, "layer4") and pkt.layer4:
+                if hasattr(pkt, "layer4") and pkt.layer4 is not None:
                     l4 = pkt.layer4
+                    
                     if isinstance(l4, dpkt.tcp.TCP):
                         protocol = 6
                         src_port = getattr(l4, "sport", 0)
@@ -501,7 +503,11 @@ class PcapTrafficAnalyzer:
                         dst_port = getattr(l4, "dport", 0)
                 
                 return (src_ip, src_port, dst_ip, dst_port, protocol)
-            return None
+            else:
+                # Debug: print packet attributes for first few packets
+                if len([p for p in packets_a + packets_b]) < 10:
+                    print(f"DEBUG: Packet has no layer3/layer4. Attributes: {[a for a in dir(pkt) if not a.startswith('_')]}")
+                return None
         
         # Determine capture port based on MAC address PAIR (both src and dst)
         def get_capture_port(pkt):
