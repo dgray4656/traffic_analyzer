@@ -524,11 +524,14 @@ class PcapTrafficAnalyzer:
         p2_packets_a_to_b = groups_by_port.get('a_to_b_p2', [])
         
         if p1_packets_a_to_b and p2_packets_a_to_b:
-            # Build lookup by 5-tuple for Port 1
+            # Build lookup by 5-tuple for Port 1, skip packets without valid key
             lookup_p1 = {}
             for pkt in p1_packets_a_to_b:
                 key = get_key(pkt)
-                if key is not None and key not in lookup_p1:
+                if key is None:
+                    continue  # Skip packets without layer 3/4 data
+                
+                if key not in lookup_p1:
                     lookup_p1[key] = []
                 lookup_p1[key].append(pkt)
             
@@ -539,7 +542,7 @@ class PcapTrafficAnalyzer:
                     for pkt_p2 in matching_p2:
                         matched_pairs.append((pkt_p1, pkt_p2))
 
-        # Process B->A direction: Port 2 -> Port 1  
+        # Process B->A direction (Host B to Host A)  
         b_to_a_packets = [p for p in packets_a + packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
         
         groups_by_port = {}
@@ -555,11 +558,14 @@ class PcapTrafficAnalyzer:
         p1_packets_b_to_a = groups_by_port.get('b_to_a_p1', [])
         
         if p2_packets_b_to_a and p1_packets_b_to_a:
-            # Build lookup by 5-tuple for Port 2 (source side for B->A)
+            # Build lookup by 5-tuple for Port 2 (source side for B->A), skip packets without valid key
             lookup_p2 = {}
             for pkt in p2_packets_b_to_a:
                 key = get_key(pkt)
-                if key is not None and key not in lookup_p2:
+                if key is None:
+                    continue  # Skip packets without layer 3/4 data
+                
+                if key not in lookup_p2:
                     lookup_p2[key] = []
                 lookup_p2[key].append(pkt)
             
