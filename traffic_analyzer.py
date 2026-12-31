@@ -714,10 +714,10 @@ class PcapTrafficAnalyzer:
         b_to_a_packets = [p for p in self.packets[self.host_b_ip]
                          if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
 
-        # Helper to extract 5-tuple key (src_ip, src_port, dst_ip, dst_port, protocol)
+        # Helper to extract 5-tuple + IP.ID as unique identifier (src_ip, src_port, dst_ip, dst_port, protocol, ip_id)
         def get_key(pkt):
-            return (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port, pkt.protocol)
-        
+            return (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port, pkt.protocol, pkt.ip_id)
+
         # Helper to determine capture port from MAC pair  
         def get_capture_port(pkt):
             return self._determine_capture_port(pkt.src_mac, pkt.dst_mac)
@@ -743,8 +743,8 @@ class PcapTrafficAnalyzer:
                     p2_lookup[key] = []
                 p2_lookup[key].append(pkt)
 
-        print(f"{'Direction':<8} {'5-tuple (src_ip:sport>dst_ip:dport):protocol':<45} {'Packet # Port 1':<20} {'Time Port 1 (s)':<17} {'Size Port 1':<15} {'Packet # Port 2':<20} {'Time Port 2 (s)':<17} {'Size Port 2':<15} {'Delta (ms)':>14}")
-        print("-"*168)
+        print(f"{'Direction':<8} {'Unique ID (src_ip:sport>dst_ip:dport):protocol:ip_id':<60} {'Packet # Port 1':<20} {'Time Port 1 (s)':<17} {'Size Port 1':<15} {'Packet # Port 2':<20} {'Time Port 2 (s)':<17} {'Size Port 2':<15} {'Delta (ms)':>14}")
+        print("-"*208)
 
         # For each unique connection, show first packet from Port 1 and its match at Port 2 (if exists)
         for key in sorted(a_to_b_by_5tuple.keys()):
@@ -763,12 +763,13 @@ class PcapTrafficAnalyzer:
                     pkt_p2 = matching_pkts_p2[0]
                     
                     delay_ms = round((pkt_p2.timestamp - pkt_p1.timestamp) * 1000, 3)
-                    tuple_str = f"{pkt_p1.src_ip}:{pkt_p1.src_port}->{pkt_p1.dst_ip}:{pkt_p1.dst_port}"
-                    print(f"A->B     {tuple_str:<45} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {pkt_p2.packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {delay_ms:>14.3f}")
+                    # Show full unique identifier: src_ip:sport>dst_ip:dport:protocol:ip_id
+                    unique_id = f"{pkt_p1.src_ip}:{pkt_p1.src_port}->{pkt_p1.dst_ip}:{pkt_p1.dst_port}:{pkt_p1.protocol}:{hex(pkt_p1.ip_id)}"
+                    print(f"A->B     {unique_id:<60} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {pkt_p2.packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {delay_ms:>14.3f}")
                 else:
                     # No match found - lost packet
-                    tuple_str = f"{pkt_p1.src_ip}:{pkt_p1.src_port}->{pkt_p1.dst_ip}:{pkt_p1.dst_port}"
-                    print(f"A->B     {tuple_str:<45} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
+                    unique_id = f"{pkt_p1.src_ip}:{pkt_p1.src_port}->{pkt_p1.dst_ip}:{pkt_p1.dst_port}:{pkt_p1.protocol}:{hex(pkt_p1.ip_id)}"
+                    print(f"A->B     {unique_id:<60} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
 
         # Process B->A: Port 2 (source capture point) -> Port 1 (destination capture point)
         b_to_a_by_5tuple = defaultdict(lambda: {"port2": [], "port1": []})
@@ -789,8 +790,8 @@ class PcapTrafficAnalyzer:
                     p1_lookup[key] = []
                 p1_lookup[key].append(pkt)
 
-        print(f"\n{'Direction':<8} {'5-tuple (src_ip:sport>dst_ip:dport):protocol':<45} {'Packet # Port 2':<20} {'Time Port 2 (s)':<17} {'Size Port 2':<15} {'Packet # Port 1':<20} {'Time Port 1 (s)':<17} {'Size Port 1':<15} {'Delta (ms)':>14}")
-        print("-"*168)
+        print(f"\n{'Direction':<8} {'Unique ID (src_ip:sport>dst_ip:dport):protocol:ip_id':<60} {'Packet # Port 2':<20} {'Time Port 2 (s)':<17} {'Size Port 2':<15} {'Packet # Port 1':<20} {'Time Port 1 (s)':<17} {'Size Port 1':<15} {'Delta (ms)':>14}")
+        print("-"*208)
 
         # For each unique connection, show first packet from Port 2 and its match at Port 1 (if exists)
         for key in sorted(b_to_a_by_5tuple.keys()):
@@ -809,12 +810,13 @@ class PcapTrafficAnalyzer:
                     pkt_p1 = matching_pkts_p1[0]
                     
                     delay_ms = round((pkt_p1.timestamp - pkt_p2.timestamp) * 1000, 3)
-                    tuple_str = f"{pkt_p2.src_ip}:{pkt_p2.src_port}->{pkt_p2.dst_ip}:{pkt_p2.dst_port}"
-                    print(f"B->A     {tuple_str:<45} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {pkt_p1.packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {delay_ms:>14.3f}")
+                    # Show full unique identifier: src_ip:sport>dst_ip:dport:protocol:ip_id
+                    unique_id = f"{pkt_p2.src_ip}:{pkt_p2.src_port}->{pkt_p2.dst_ip}:{pkt_p2.dst_port}:{pkt_p2.protocol}:{hex(pkt_p2.ip_id)}"
+                    print(f"B->A     {unique_id:<60} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {pkt_p1.packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {delay_ms:>14.3f}")
                 else:
                     # No match found - lost packet
-                    tuple_str = f"{pkt_p2.src_ip}:{pkt_p2.src_port}->{pkt_p2.dst_ip}:{pkt_p2.dst_port}"
-                    print(f"B->A     {tuple_str:<45} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
+                    unique_id = f"{pkt_p2.src_ip}:{pkt_p2.src_port}->{pkt_p2.dst_ip}:{pkt_p2.dst_port}:{pkt_p2.protocol}:{hex(pkt_p2.ip_id)}"
+                    print(f"B->A     {unique_id:<60} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
