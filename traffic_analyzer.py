@@ -681,8 +681,8 @@ class PcapTrafficAnalyzer:
 
         for direction, stats in self.stats.items():
             duration = stats.duration / 1000.0  # Convert to seconds
-            if duration > 0 and stats.packets_sent > 0:
-                stats.bandwidth_bps = (stats.bytes_sent * 8) / duration
+            if duration > 0 and hasattr(stats, 'bytes_at_source_port') and stats.bytes_at_source_port > 0:
+                stats.bandwidth_bps = (stats.bytes_at_source_port * 8) / duration
 
     def print_results(self):
         """Print analysis results in a formatted table."""
