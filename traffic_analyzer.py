@@ -475,55 +475,56 @@ class PcapTrafficAnalyzer:
                 return (src_ip, src_port, dst_ip, dst_port, protocol)
             return None
 
-        # Group packets by direction and capture port  
-        a_to_b_packets_a = [p for p in packets_a if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
-        b_to_a_packets_b = [p for p in packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+        # Group ALL packets by direction AND capture port (MAC-based)
+        def get_capture_port(pkt):
+            mac_norm = pkt.src_mac.replace(":", "").upper()
+            if mac_norm in ["64C901FECA0D", "8E3E9D7A57B1"]:  # Your Port A MACs
+                return 1
+            else:  # All other MACs are Port B
+                return 2
         
-        # Create lookup by 5-tuple key for each direction/port pair  
-        def build_lookup(packets, port):
-            lookup = {}
+        def group_by_direction_and_port(packets):
+            """Group packets into: A->B from P1, A->B from P2, B->A from P1, B->A from P2"""
+            groups = {
+                'a_to_b_p1': [],
+                'a_to_b_p2': [],
+                'b_to_a_p1': [],
+                'b_to_a_p2': []
+            }
             for pkt in packets:
-                key = get_key(pkt)
-                if key is not None:
-                    if key[0] == self.host_a_ip and key[2] == self.host_b_ip:
-                        if key not in lookup:
-                            lookup[key] = []
-                        lookup[key].append(pkt)
-            return lookup
-
-        # Match packets within each direction - Port 1 with Port 2 for same connection
-        for port_a, port_b in [(1, 1), (2, 2)]:  # Port pairs
-            if not a_to_b_packets_a or not b_to_a_packets_b:
-                continue
+                direction = None
+                if pkt.src_ip == self.host_a_ip and pkt.dst_ip == self.host_b_ip:
+                    direction = 'a_to_b'
+                elif pkt.src_ip == self.host_b_ip and pkt.dst_ip == self.host_a_ip:
+                    direction = 'b_to_a'
                 
-            # Build lookup tables by direction and port  
-            a_lookup = build_lookup(a_to_b_packets_a, port_a)
-            b_lookup = build_lookup(b_to_a_packets_b, port_b)
-            
-            # Match Port 1 packets with Port 2 packets that have the SAME 5-tuple (same connection)
-            for key, pkt_a_list in list(a_lookup.items()):
-                if len(pkt_a_list) == 0:
-                    continue
-                    
-                # Same key means same connection - look for matching Port 2 packet
-                if key in b_lookup and len(b_lookup[key]) > 0:
-                    for pkt_a in pkt_a_list:
-                        for pkt_b in b_lookup[key]:
-                            matched_pairs.append((pkt_a, pkt_b))
+                port = get_capture_port(pkt)
+                key = f"{direction}_p{port}"
+                groups[key].append(pkt)
+            return groups
 
-        # Also match B->A direction packets  
-        a_to_b_packets_rev = [p for p in packets_a if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
-        b_to_a_packets_rev = [p for p in packets_b if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
-        
-        a_lookup_rev = build_lookup(a_to_b_packets_rev, 1)
-        b_lookup_rev = build_lookup(b_to_a_packets_rev, 1)
-        
-        for key, pkt_a_list in list(a_lookup_rev.items()):
-            if len(pkt_a_list) == 0:
-                continue
-            if key in b_lookup_rev and len(b_lookup_rev[key]) > 0:
-                for pkt_b, pkt_a in zip(b_lookup_rev[key], pkt_a_list):
-                    matched_pairs.append((pkt_b, pkt_a))
+        # Match within each direction - Port 1 with Port 2 for same connection (same 5-tuple!)
+        for direction, (p1_key, p2_key) in [
+            ('a_to_b', 'a_to_b_p1', 'a_to_b_p2'),
+            ('b_to_a', 'b_to_a_p1', 'b_to_a_p2')
+        ]:
+            packets_p1 = group_by_direction_and_port(packets_a)[p1_key]
+            packets_p2 = group_by_direction_and_port(packets_b)[p2_key]
+            
+            # Build lookup by 5-tuple key for Port 1
+            lookup_p1 = {}
+            for pkt in packets_p1:
+                key = get_key(pkt)
+                if key not in lookup_p1:
+                    lookup_p1[key] = []
+                lookup_p1[key].append(pkt)
+            
+            # Match with Port 2 packets that have same key (same connection!)
+            for key, pkts_p1 in lookup_p1.items():
+                matching_p2 = [p for p in packets_p2 if get_key(p) == key]
+                for pkt_p1 in pkts_p1:
+                    for pkt_p2 in matching_p2:
+                        matched_pairs.append((pkt_p1, pkt_p2))
 
         unmatched_count = len(packets_a) + len(packets_b) - 2 * len(matched_pairs)
         return matched_pairs, unmatched_count
