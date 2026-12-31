@@ -598,33 +598,22 @@ class PcapTrafficAnalyzer:
         if a_to_b_packets:
             flows['A->B'] = FlowStats()
             
-            # Count packets at Port 1 (source) vs Port 2 (destination)
-            port1_count = 0
-            port2_count = 0
-            total_bytes_at_port1 = 0
-            
-            for pkt in a_to_b_packets:
-                port = get_capture_port(pkt.src_mac, pkt.dst_mac)
-                
-                if port == 1:  # Port 1 = source capture point for A->B
-                    flows['A->B'].packets_at_source_port += 1
-                    total_bytes_at_port1 += (pkt.layer3_len + 20)  # IP header + payload
-                elif port == 2:  # Port 2 = destination capture point for A->B
-                    flows['A->B'].packets_at_dest_port += 1
-                
-                # Track timestamps from both ports
-                if pkt.timestamp < flows['A->B'].first_seen or flows['A->B'].first_seen == float('inf'):
-                    flows['A->B'].first_seen = pkt.timestamp
-                if pkt.timestamp > flows['A->B'].last_seen:
-                    flows['A->B'].last_seen = pkt.timestamp
-
-            # Calculate transit latency using matched pairs (Port 1 -> Port 2)
+            # Get matched pairs - these are the only packets we use for statistics
+            # For A->B: Port 1 is source side, Port 2 is destination side
             matched_pairs, _ = self._match_packets_by_5tuple(
-                [p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 1],
-                [p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 2]
+                [p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 1],  
+                [p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 2]   
             )
 
-            # Calculate infrastructure transit latency (Port 1 -> Port 2 delay)
+            # Count packets at source port (Port 1) and destination port (Port 2) from MATCHED pairs only
+            flows['A->B'].packets_at_source_port = len(matched_pairs)
+            flows['A->B'].packets_at_dest_port = len(matched_pairs)
+            
+            # Calculate total bytes at source port from matched packets
+            for pkt_p1, pkt_p2 in matched_pairs:
+                flows['A->B'].bytes_at_source_port += (pkt_p1.layer3_len + 20)  # IP header + payload
+            
+            # Calculate infrastructure transit latency using ONLY matched pairs
             for pkt_p1, pkt_p2 in matched_pairs:
                 transit_delay = max(0, (pkt_p2.timestamp - pkt_p1.timestamp)) * 1000  # Convert to ms
                 flows['A->B'].latencies.append(transit_delay)
@@ -636,32 +625,22 @@ class PcapTrafficAnalyzer:
         if b_to_a_packets:
             flows['B->A'] = FlowStats()
             
-            # Count packets at Port 2 (source) vs Port 1 (destination) for B->A
-            port2_count = 0
-            port1_count = 0
-            total_bytes_at_port2 = 0
-            
-            for pkt in b_to_a_packets:
-                port = get_capture_port(pkt.src_mac, pkt.dst_mac)
-                
-                if port == 2:  # Port 2 = source capture point for B->A
-                    flows['B->A'].packets_at_source_port += 1
-                elif port == 1:  # Port 1 = destination capture point for B->A
-                    flows['B->A'].packets_at_dest_port += 1
-                
-                # Track timestamps from both ports
-                if pkt.timestamp < flows['B->A'].first_seen or flows['B->A'].first_seen == float('inf'):
-                    flows['B->A'].first_seen = pkt.timestamp
-                if pkt.timestamp > flows['B->A'].last_seen:
-                    flows['B->A'].last_seen = pkt.timestamp
-
-            # Match packets captured at different switchports for same connection
+            # Get matched pairs - these are the only packets we use for statistics
+            # For B->A: Port 2 is source side, Port 1 is destination side
             matched_pairs, _ = self._match_packets_by_5tuple(
-                [p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 2],
-                [p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 1]
+                [p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 2],  
+                [p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 1]   
             )
 
-            # Calculate infrastructure transit latency (Port 2 -> Port 1 delay)
+            # Count packets at source port (Port 2) and destination port (Port 1) from MATCHED pairs only
+            flows['B->A'].packets_at_source_port = len(matched_pairs)
+            flows['B->A'].packets_at_dest_port = len(matched_pairs)
+            
+            # Calculate total bytes at source port from matched packets
+            for pkt_p2, pkt_p1 in matched_pairs:
+                flows['B->A'].bytes_at_source_port += (pkt_p2.layer3_len + 20)
+            
+            # Calculate infrastructure transit latency using ONLY matched pairs
             for pkt_p2, pkt_p1 in matched_pairs:
                 transit_delay = max(0, (pkt_p1.timestamp - pkt_p2.timestamp)) * 1000
                 flows['B->A'].latencies.append(transit_delay)
@@ -670,13 +649,13 @@ class PcapTrafficAnalyzer:
         
         # Calculate bandwidth from bytes captured at source port for each direction
         if 'A->B' in flows:
-            duration = flows['A->B'].duration / 1000.0  # Convert to seconds
-            if duration > 0 and flows['A->B'].packets_at_source_port > 0:
+            duration = flows['A->B'].duration / 1000.0
+            if duration > 0 and flows['A->B'].bytes_at_source_port > 0:
                 flows['A->B'].bandwidth_bps = (flows['A->B'].bytes_at_source_port * 8) / duration
 
         if 'B->A' in flows:
             duration = flows['B->A'].duration / 1000.0
-            if duration > 0 and flows['B->A'].packets_at_source_port > 0:
+            if duration > 0 and flows['B->A'].bytes_at_source_port > 0:
                 flows['B->A'].bandwidth_bps = (flows['B->A'].bytes_at_source_port * 8) / duration
 
     def calculate_bandwidth(self):
