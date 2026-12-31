@@ -699,25 +699,76 @@ class PcapTrafficAnalyzer:
         self._print_packet_details()
 
     def _print_packet_details(self):
-        """Print matched packet pairs with timing information."""
+        """Print matched packet pairs with timing information - one row per unique 5-tuple connection."""
+        
+        # Collect all packets for A->B and B->A
         a_to_b_packets = [p for p in self.packets[self.host_a_ip]
-                        if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+                         if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
 
         b_to_a_packets = [p for p in self.packets[self.host_b_ip]
-                        if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+                         if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
 
-        matched_pairs, _ = self._match_packets_by_5tuple(
-            [p for p in self.packets[self.host_a_ip]],  # All packets from Port A  
-            [p for p in self.packets[self.host_b_ip]]   # All packets from Port B
-        )
+        # Helper to extract 5-tuple key (src_ip, src_port, dst_ip, dst_port, protocol)
+        def get_key(pkt):
+            return (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port, pkt.protocol)
+        
+        # Helper to determine capture port from MAC pair
+        def get_capture_port(pkt):
+            return self._determine_capture_port(pkt.src_mac, pkt.dst_mac)
 
         print(f"Matched packet pairs: {len(matched_pairs)}\n")
         print(f"{'IP.ID':>10} {'Port A MAC':<25} {'Port B MAC':<25} {'Delay (ms)':>14}")
         print("-"*78)
 
-        for pkt_p1, pkt_p2 in matched_pairs:
-            delay_ms = round((pkt_p2.timestamp - pkt_p1.timestamp) * 1000, 3)
-            print(f"{pkt_p1.ip_id:>10} | {pkt_p1.src_mac:<25} -> {pkt_p2.src_mac:<25} | {delay_ms:>14.3f}ms")
+        # Process A->B: Port 1 (source) -> Port 2 (destination)
+        a_to_b_by_5tuple = defaultdict(lambda: {"port1": [], "port2": []})
+        for pkt in a_to_b_packets:
+            key = get_key(pkt)
+            port = get_capture_port(pkt)
+            if port == 1:
+                a_to_b_by_5tuple[key]["port1"].append(pkt)
+            elif port == 2:
+                a_to_b_by_5tuple[key]["port2"].append(pkt)
+
+        # For each unique connection, show first matching packet pair from Port 1 and Port 2
+        for key in sorted(a_to_b_by_5tuple.keys()):
+            pkts_p1 = sorted(a_to_b_by_5tuple[key]["port1"], key=lambda p: p.timestamp)
+            pkts_p2 = sorted(a_to_b_by_5tuple[key]["port2"], key=lambda p: p.timestamp)
+
+            if pkts_p1 and pkts_p2:
+                # Get first packet from Port 1 (source capture point for A->B)
+                pkt_p1 = pkts_p1[0]
+                # Get first packet from Port 2 that matches this connection
+                matching_pkt_p2 = next((p for p in pkts_p2 if get_key(p) == key), None)
+                
+                if matching_pkt_p2:
+                    delay_ms = round((matching_pkt_p2.timestamp - pkt_p1.timestamp) * 1000, 3)
+                    print(f"{pkt_p1.ip_id:>10} | {pkt_p1.src_mac:<25} -> {matching_pkt_p2.src_mac:<25} | {delay_ms:>14.3f}ms")
+
+        # Process B->A: Port 2 (source) -> Port 1 (destination)
+        b_to_a_by_5tuple = defaultdict(lambda: {"port2": [], "port1": []})
+        for pkt in b_to_a_packets:
+            key = get_key(pkt)
+            port = get_capture_port(pkt)
+            if port == 2:
+                b_to_a_by_5tuple[key]["port2"].append(pkt)
+            elif port == 1:
+                b_to_a_by_5tuple[key]["port1"].append(pkt)
+
+        # For each unique connection, show first matching packet pair from Port 2 and Port 1
+        for key in sorted(b_to_a_by_5tuple.keys()):
+            pkts_p2 = sorted(b_to_a_by_5tuple[key]["port2"], key=lambda p: p.timestamp)
+            pkts_p1 = sorted(b_to_a_by_5tuple[key]["port1"], key=lambda p: p.timestamp)
+
+            if pkts_p2 and pkts_p1:
+                # Get first packet from Port 2 (source capture point for B->A)
+                pkt_p2 = pkts_p2[0]
+                # Get first packet from Port 1 that matches this connection
+                matching_pkt_p1 = next((p for p in pkts_p1 if get_key(p) == key), None)
+
+                if matching_pkt_p1:
+                    delay_ms = round((matching_pkt_p1.timestamp - pkt_p2.timestamp) * 1000, 3)
+                    print(f"{pkt_p2.ip_id:>10} | {pkt_p2.src_mac:<25} -> {matching_pkt_p1.src_mac:<25} | {delay_ms:>14.3f}ms")
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
