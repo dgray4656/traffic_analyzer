@@ -25,6 +25,8 @@ class Packet:
     ip_id: int
     protocol: str
     layer3_len: int
+    src_port: int = 0          # TCP/UDP source port (0 if not applicable)
+    dst_port: int = 0          # TCP/UDP destination port (0 if not applicable)
     layer4_info: Optional[str] = None
 
 
@@ -271,6 +273,8 @@ class PcapTrafficAnalyzer:
                     ip_id=int(ip.id),
                     protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
                     layer3_len=len(ip.data),
+                    src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
+                    dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     layer4_info=layer4_info
                 )
 
@@ -416,6 +420,8 @@ class PcapTrafficAnalyzer:
                         ip_id=int(ip.id),
                         protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
                         layer3_len=len(ip.data),
+                        src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
+                        dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         layer4_info=layer4_info
                     )
 
@@ -481,13 +487,10 @@ class PcapTrafficAnalyzer:
         def get_key(pkt):
             """Extract a unique key for packets in the same TCP/UDP connection.
             
-            Since our Packet objects don't have layer3/layer4 attributes stored,
-            we match based on: src_ip + dst_ip + source MAC (which identifies port).
-            For true 5-tuple matching we'd need to store TCP/UDP ports from dpkt parsing.
+            Key = (src_ip, src_port, dst_ip, dst_port, protocol)
+            This ensures we only match packets that are part of the same actual connection.
             """
-            # Use IP addresses and protocol as primary key
-            # Source MAC helps distinguish direction within same IP pair
-            return (pkt.src_ip, pkt.dst_ip, pkt.ip_id)
+            return (pkt.src_ip, pkt.src_port, pkt.dst_ip, pkt.dst_port, pkt.protocol)
         
         # Determine capture port based on MAC address PAIR (both src and dst)
         def get_capture_port(pkt):
