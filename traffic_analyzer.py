@@ -436,63 +436,97 @@ class PcapTrafficAnalyzer:
         print(f"Warning: Unknown MAC address at capture analysis: {src_mac}")
         return 0
 
-    def _match_packets_by_ip_id(self, packets_a: List[Packet], packets_b: List[Packet]) -> Tuple[List[Tuple[Packet, Packet]], List[Packet]]:
+    def _match_packets_by_5tuple(self, packets_a: List[Packet], packets_b: List[Packet]) -> Tuple[List[Tuple[Packet, Packet]], int]:
         """
-        Match packets between two switchports using IP.ID field.
+        Match packets captured at different switchports for the same connection in the same direction.
+
+        This identifies packets traveling through infrastructure between two capture points.
+        For each 5-tuple (connection), matches Port 1 captures with Port 2 captures.
 
         Returns:
-            - matched_pairs: List of (packet_from_port1, packet_from_port2) tuples
-            - unmatched_packets: Remaining packets that couldn't be matched
+            - matched_pairs: List of (packet_from_port1, packet_from_port2) tuples  
+            - unmatched_count: Number of packets that could not be matched
         """
-        # Group by direction and port
-        def group_by_direction_and_port(packets):
-            result = defaultdict(list)
-            for pkt in packets:
-                if pkt.src_ip == self.host_a_ip and pkt.dst_ip == self.host_b_ip:
-                    result['A->B'][self._determine_capture_port(pkt.src_mac)].append(pkt)
-                elif pkt.src_ip == self.host_b_ip and pkt.dst_ip == self.host_a_ip:
-                    result['B->A'][self._determine_capture_port(pkt.src_mac)].append(pkt)
-            return result
-
         matched_pairs = []
+        
+        # Helper to extract 5-tuple key for matching
+        def get_key(pkt):
+            if hasattr(pkt, "layer3") and pkt.layer3:
+                l3 = pkt.layer3
+                src_ip = getattr(l3, "src", None)
+                dst_ip = getattr(l3, "dst", None)
+                
+                # Get transport layer (TCP/UDP)  
+                src_port = None
+                dst_port = None
+                protocol = 0
+                
+                if hasattr(pkt, "layer4") and pkt.layer4:
+                    l4 = pkt.layer4
+                    if isinstance(l4, dpkt.tcp.TCP):
+                        protocol = 6
+                        src_port = getattr(l4, "sport", 0)
+                        dst_port = getattr(l4, "dport", 0)
+                    elif isinstance(l4, dpkt.udp.UDP):
+                        protocol = 17
+                        src_port = getattr(l4, "sport", 0)
+                        dst_port = getattr(l4, "dport", 0)
+                
+                return (src_ip, src_port, dst_ip, dst_port, protocol)
+            return None
 
-        # Match A->B direction (packets from Host A to Host B)
+        # Group packets by direction and capture port  
         a_to_b_packets_a = [p for p in packets_a if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
         b_to_a_packets_b = [p for p in packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
-
-        # Group by capture port
-        def group_by_port(packets):
-            groups = defaultdict(list)
+        
+        # Create lookup by 5-tuple key for each direction/port pair  
+        def build_lookup(packets, port):
+            lookup = {}
             for pkt in packets:
-                port = self._determine_capture_port(pkt.src_mac)
-                groups[port].append(pkt)
-            return groups
+                key = get_key(pkt)
+                if key is not None:
+                    if key[0] == self.host_a_ip and key[2] == self.host_b_ip:
+                        if key not in lookup:
+                            lookup[key] = []
+                        lookup[key].append(pkt)
+            return lookup
 
-        ports_a = group_by_port(a_to_b_packets_a)
-        ports_b = group_by_port(b_to_a_packets_b)
+        # Match packets within each direction - Port 1 with Port 2 for same connection
+        for port_a, port_b in [(1, 1), (2, 2)]:  # Port pairs
+            if not a_to_b_packets_a or not b_to_a_packets_b:
+                continue
+                
+            # Build lookup tables by direction and port  
+            a_lookup = build_lookup(a_to_b_packets_a, port_a)
+            b_lookup = build_lookup(b_to_a_packets_b, port_b)
+            
+            # Match Port 1 packets with Port 2 packets that have the SAME 5-tuple (same connection)
+            for key, pkt_a_list in list(a_lookup.items()):
+                if len(pkt_a_list) == 0:
+                    continue
+                    
+                # Same key means same connection - look for matching Port 2 packet
+                if key in b_lookup and len(b_lookup[key]) > 0:
+                    for pkt_a in pkt_a_list:
+                        for pkt_b in b_lookup[key]:
+                            matched_pairs.append((pkt_a, pkt_b))
 
-        # Match packets by IP.ID between the two switchports for each port pair
-        for port in [1, 2]:  # Port 1 and Port 2 pairs
-            if port in ports_a and port in ports_b:
-                for ip_id, pkt_a in ports_a[port].items():
-                    if ip_id in ports_b[port]:
-                        matched_pairs.append((pkt_a, ports_b[port][ip_id]))
+        # Also match B->A direction packets  
+        a_to_b_packets_rev = [p for p in packets_a if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+        b_to_a_packets_rev = [p for p in packets_b if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+        
+        a_lookup_rev = build_lookup(a_to_b_packets_rev, 1)
+        b_lookup_rev = build_lookup(b_to_a_packets_rev, 1)
+        
+        for key, pkt_a_list in list(a_lookup_rev.items()):
+            if len(pkt_a_list) == 0:
+                continue
+            if key in b_lookup_rev and len(b_lookup_rev[key]) > 0:
+                for pkt_b, pkt_a in zip(b_lookup_rev[key], pkt_a_list):
+                    matched_pairs.append((pkt_b, pkt_a))
 
-        # Match B->A direction (packets from Host B to Host A)
-        b_to_a_packets_a = [p for p in packets_a if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
-        a_to_b_packets_b = [p for p in packets_b if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
-
-        ports_a_rev = group_by_port(b_to_a_packets_a)
-        ports_b_rev = group_by_port(a_to_b_packets_b)
-
-        for port in [1, 2]:  # Port 1 and Port 2 pairs
-            if port in ports_a_rev and port in ports_b_rev:
-                for ip_id, pkt_b in ports_a_rev[port].items():
-                    if ip_id in ports_b_rev[port]:
-                        matched_pairs.append((ports_b_rev[port][ip_id], pkt_b))
-
-        return matched_pairs
-
+        unmatched_count = len(packets_a) + len(packets_b) - 2 * len(matched_pairs)
+        return matched_pairs, unmatched_count
     def calculate_flow_statistics(self):
         """Calculate statistics for each unidirectional flow."""
         flows = {}
@@ -510,16 +544,17 @@ class PcapTrafficAnalyzer:
                 flow.first_seen = min(flow.first_seen, pkt.timestamp) if flow.first_seen != float('inf') else pkt.timestamp
                 flow.last_seen = max(flow.last_seen, pkt.timestamp)
 
-            # Match with B's packets for latency calculation
-            matched_pairs = self._match_packets_by_ip_id(
-                a_to_b_packets,
-                [p for p in self.packets[self.host_b_ip]
-                 if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
+            # Match packets captured at different switchports for same connection
+            # Pass all packets from each host's capture ports (not filtered by direction)
+            matched_pairs, _ = self._match_packets_by_5tuple(
+                [p for p in self.packets[self.host_a_ip]],  # All packets from Port A
+                [p for p in self.packets[self.host_b_ip]]   # All packets from Port B
             )
 
-            # Calculate round-trip latency from matched pairs
-            for pkt_a, pkt_b in matched_pairs:
-                rt_delay = (pkt_b.timestamp - pkt_a.timestamp) * 1000  # Convert to ms
+            # Calculate infrastructure transit latency (Port 1 -> Port 2 delay)
+            # Each pair is (packet_at_port1, packet_at_port2) for same connection
+            for pkt_p1, pkt_p2 in matched_pairs:
+                transit_delay = max(0, (pkt_p2.timestamp - pkt_p1.timestamp)) * 1000  # Convert to ms
                 flows['A->B'].latencies.append(rt_delay)
 
         # Process B->A direction (Host B to Host A)
@@ -535,16 +570,16 @@ class PcapTrafficAnalyzer:
                 flow.first_seen = min(flow.first_seen, pkt.timestamp) if flow.first_seen != float('inf') else pkt.timestamp
                 flow.last_seen = max(flow.last_seen, pkt.timestamp)
 
-            # Match with A's packets for latency calculation
-            matched_pairs = self._match_packets_by_ip_id(
-                b_to_a_packets,
-                [p for p in self.packets[self.host_a_ip]
-                 if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+            # Match packets captured at different switchports for same connection
+            matched_pairs, _ = self._match_packets_by_5tuple(
+                [p for p in self.packets[self.host_b_ip]],  # All packets from Port B  
+                [p for p in self.packets[self.host_a_ip]]   # All packets from Port A
             )
 
-            # Calculate round-trip latency from matched pairs
-            for pkt_b, pkt_a in matched_pairs:
-                rt_delay = (pkt_a.timestamp - pkt_b.timestamp) * 1000  # Convert to ms
+            # Calculate infrastructure transit latency (Port 1 -> Port 2 delay)
+            # Each pair is (packet_at_port1, packet_at_port2) for same connection
+            for pkt_p1, pkt_p2 in matched_pairs:
+                transit_delay = max(0, (pkt_p2.timestamp - pkt_p1.timestamp)) * 1000
                 flows['B->A'].latencies.append(rt_delay)
 
         self.stats = flows
@@ -627,17 +662,18 @@ class PcapTrafficAnalyzer:
         b_to_a_packets = [p for p in self.packets[self.host_b_ip]
                         if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
 
-        matched_pairs = self._match_packets_by_ip_id(a_to_b_packets, b_to_a_packets)
+        matched_pairs, _ = self._match_packets_by_5tuple(
+            [p for p in self.packets[self.host_a_ip]],  # All packets from Port A  
+            [p for p in self.packets[self.host_b_ip]]   # All packets from Port B
+        )
 
         print(f"Matched packet pairs: {len(matched_pairs)}\n")
         print(f"{'IP.ID':>10} {'Port A MAC':<25} {'Port B MAC':<25} {'Delay (ms)':>14}")
         print("-"*78)
 
-        for pkt_a, pkt_b in matched_pairs:
-            delay_ms = round((pkt_b.timestamp - pkt_a.timestamp) * 1000, 3)
-            print(f"{pkt_a.ip_id:>10} {pkt_a.src_mac:<25} {pkt_b.src_mac:<25} {delay_ms:>14.3f}")
-
-
+        for pkt_p1, pkt_p2 in matched_pairs:
+            delay_ms = round((pkt_p2.timestamp - pkt_p1.timestamp) * 1000, 3)
+            print(f"{pkt_p1.ip_id:>10} | {pkt_p1.src_mac:<25} -> {pkt_p2.src_mac:<25} | {delay_ms:>14.3f}ms")
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
