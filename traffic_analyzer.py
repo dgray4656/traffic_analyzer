@@ -275,15 +275,16 @@ class PcapTrafficAnalyzer:
                     ip_id=int(ip.id),
                     protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
                     layer3_len=len(ip.data),
-                    packet_num=packet_count,  # Track original packet number in capture file
+                    packet_num=packet_num_counter,  # Track original packet number in capture file (sequential from filtered pass)
                     src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                    layer4_len=len(ip.data) - len(layer4_info.split()[2:]) if layer4_info and ':' in layer4_info else 0,  # Approximate L4 payload size
+                    layer4_len=len(getattr(tcp, 'payload', b'')) if isinstance(ip.data, dpkt.tcp.TCP) else len(getattr(udp, 'payload', b'')) if isinstance(ip.data, dpkt.udp.UDP) else 0,  # Actual TCP/UDP payload size
                     layer4_info=layer4_info
                 )
 
                 self.packets[src_ip].append(parsed_packet)
                 filtered_count += 1
+                packet_num_counter += 1  # Sequential numbering for filtered packets only
 
             print(f"Parsed {filtered_count} packets total (matching configured hosts)")
 
@@ -363,8 +364,9 @@ class PcapTrafficAnalyzer:
                 print(f"WARNING: Neither {self.host_a_ip} nor {self.host_b_ip} found in pcap!")
                 return
 
-            # Second pass - filter for our hosts only
+            # Second pass - filter for our hosts only (with renumbered packet_count)
             filtered_count = 0
+            packet_num_counter = 0  # Reset counter for sequential numbering in filtered packets
             while True:
                 header = f.read(16)
                 if len(header) < 16 or header == b"":
@@ -424,15 +426,16 @@ class PcapTrafficAnalyzer:
                         ip_id=int(ip.id),
                         protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
                         layer3_len=len(ip.data),
-                        packet_num=packet_count,  # Track original packet number in capture file (from first pass)
+                        packet_num=packet_num_counter,  # Track original packet number in capture file (sequential from filtered pass)
                         src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                        layer4_len=len(ip.data) - len(layer4_info.split()[2:]) if layer4_info and ':' in layer4_info else 0,  # Approximate L4 payload size
+                        layer4_len=len(getattr(tcp, 'payload', b'')) if isinstance(ip.data, dpkt.tcp.TCP) else len(getattr(udp, 'payload', b'')) if isinstance(ip.data, dpkt.udp.UDP) else 0,  # Actual TCP/UDP payload size
                         layer4_info=layer4_info
                     )
 
                     self.packets[src_ip].append(parsed_packet)
                     filtered_count += 1
+                    packet_num_counter += 1  # Sequential numbering for filtered packets only
 
                 except Exception:
                     continue
