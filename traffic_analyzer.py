@@ -169,6 +169,7 @@ class PcapTrafficAnalyzer:
 
             # First pass: collect all IPs and MACs for diagnostics (pre-load packets)
             packet_count = 0
+            packet_num_counter = 0  # For sequential numbering in filtered packets
             
             # Pre-read ALL packets into list to avoid EOF issue on second iteration
             all_packets_list = []
@@ -307,9 +308,10 @@ class PcapTrafficAnalyzer:
 
             all_ips = set()
             macs_found = set()
-
-            # First pass: count and collect info
+            
+            # First pass: count and collect info (packet_count for total packets)
             packet_count = 0
+            packet_num_counter = 0  # For sequential numbering in filtered packets
             while True:
                 header = f.read(16)
                 if len(header) < 16 or header == b"":
@@ -367,6 +369,7 @@ class PcapTrafficAnalyzer:
             # Second pass - filter for our hosts only (with renumbered packet_count)
             filtered_count = 0
             packet_num_counter = 0  # Reset counter for sequential numbering in filtered packets
+            
             while True:
                 header = f.read(16)
                 if len(header) < 16 or header == b"":
