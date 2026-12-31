@@ -524,23 +524,46 @@ class PcapTrafficAnalyzer:
         p2_packets_a_to_b = groups_by_port.get('a_to_b_p2', [])
         
         if p1_packets_a_to_b and p2_packets_a_to_b:
+            # Debug: print counts before matching
+            print(f"  A->B Port 1 packets for matching: {len(p1_packets_a_to_b)}")
+            print(f"  A->B Port 2 packets for matching: {len(p2_packets_a_to_b)}")
+            
             # Build lookup by 5-tuple for Port 1, skip packets without valid key
             lookup_p1 = {}
+            p1_with_keys = 0
             for pkt in p1_packets_a_to_b:
                 key = get_key(pkt)
                 if key is None:
                     continue  # Skip packets without layer 3/4 data
                 
+                p1_with_keys += 1
                 if key not in lookup_p1:
                     lookup_p1[key] = []
                 lookup_p1[key].append(pkt)
             
+            print(f"  A->B Port 1 packets with valid keys: {p1_with_keys}")
+            print(f"  A->B Port 1 unique 5-tuples: {len(lookup_p1)}")
+
             # Match with Port 2 packets that have same 5-tuple (same connection!)
+            p2_with_keys = 0
+            for pkt in p2_packets_a_to_b:
+                key = get_key(pkt)
+                if key is None:
+                    continue
+                p2_with_keys += 1
+            
+            print(f"  A->B Port 2 packets with valid keys: {p2_with_keys}")
+
+            # Count matches found
+            total_matches = 0
             for key, pkts_p1 in lookup_p1.items():
                 matching_p2 = [p for p in p2_packets_a_to_b if get_key(p) == key]
+                total_matches += len(pkts_p1) * len(matching_p2)
                 for pkt_p1 in pkts_p1:
                     for pkt_p2 in matching_p2:
                         matched_pairs.append((pkt_p1, pkt_p2))
+            
+            print(f"  A->B Total matches found: {total_matches}")
 
         # Process B->A direction (Host B to Host A)  
         b_to_a_packets = [p for p in packets_a + packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
