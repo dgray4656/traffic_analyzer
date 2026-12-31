@@ -513,21 +513,30 @@ class PcapTrafficAnalyzer:
         p2_packets_a_to_b = groups_by_port.get('a_to_b_p2', [])
         
         if p1_packets_a_to_b and p2_packets_a_to_b:
-            # Build lookup by 5-tuple for Port 1
-            lookup_p1 = {}
+            # Build lookup by 5-tuple for Port 1 - store as list of packets per key
+            lookup_p1 = defaultdict(list)
             for pkt in p1_packets_a_to_b:
                 key = get_key(pkt)
-                
                 if key not in lookup_p1:
                     lookup_p1[key] = []
                 lookup_p1[key].append(pkt)
 
-            # Match with Port 2 packets that have same 5-tuple (same connection!)
-            for key, pkts_p1 in lookup_p1.items():
-                matching_p2 = [p for p in p2_packets_a_to_b if get_key(p) == key]
-                for pkt_p1 in pkts_p1:
-                    for pkt_p2 in matching_p2:
-                        matched_pairs.append((pkt_p1, pkt_p2))
+            # Build lookup by 5-tuple for Port 2 - store as list of packets per key
+            lookup_p2 = defaultdict(list)
+            for pkt in p2_packets_a_to_b:
+                key = get_key(pkt)
+                if key not in lookup_p2:
+                    lookup_p2[key] = []
+                lookup_p2[key].append(pkt)
+
+            # For each connection (5-tuple), match packets sequentially by timestamp
+            for key in lookup_p1.keys():
+                pkts_p1 = sorted(lookup_p1[key], key=lambda p: p.timestamp)
+                pkts_p2 = sorted(lookup_p2.get(key, []), key=lambda p: p.timestamp)
+                
+                # Match consecutive packets (1-to-1 pairing based on timestamp order)
+                for pkt_p1, pkt_p2 in zip(pkts_p1, pkts_p2):
+                    matched_pairs.append((pkt_p1, pkt_p2))
 
         # Process B->A direction (Host B to Host A)  
         b_to_a_packets = [p for p in packets_a + packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
@@ -545,8 +554,8 @@ class PcapTrafficAnalyzer:
         p1_packets_b_to_a = groups_by_port.get('b_to_a_p1', [])
         
         if p2_packets_b_to_a and p1_packets_b_to_a:
-            # Build lookup by 5-tuple for Port 2
-            lookup_p2 = {}
+            # Build lookup by 5-tuple for Port 2 (source side for B->A)
+            lookup_p2 = defaultdict(list)
             for pkt in p2_packets_b_to_a:
                 key = get_key(pkt)
                 
@@ -554,12 +563,23 @@ class PcapTrafficAnalyzer:
                     lookup_p2[key] = []
                 lookup_p2[key].append(pkt)
             
-            # Match with Port 1 packets that have same 5-tuple (same connection!)
-            for key, pkts_p2 in lookup_p2.items():
-                matching_p1 = [p for p in p1_packets_b_to_a if get_key(p) == key]
-                for pkt_p2 in pkts_p2:
-                    for pkt_p1 in matching_p1:
-                        matched_pairs.append((pkt_p2, pkt_p1))
+            # Build lookup by 5-tuple for Port 1 (destination side for B->A)
+            lookup_p1 = defaultdict(list)
+            for pkt in p1_packets_b_to_a:
+                key = get_key(pkt)
+                
+                if key not in lookup_p1:
+                    lookup_p1[key] = []
+                lookup_p1[key].append(pkt)
+            
+            # For each connection (5-tuple), match packets sequentially by timestamp
+            for key in lookup_p2.keys():
+                pkts_p2 = sorted(lookup_p2[key], key=lambda p: p.timestamp)
+                pkts_p1 = sorted(lookup_p1.get(key, []), key=lambda p: p.timestamp)
+                
+                # Match consecutive packets (1-to-1 pairing based on timestamp order)
+                for pkt_p2, pkt_p1 in zip(pkts_p2, pkts_p1):
+                    matched_pairs.append((pkt_p2, pkt_p1))
 
         unmatched_count = len(packets_a) + len(packets_b) - 2 * len(matched_pairs)
         return matched_pairs, unmatched_count
