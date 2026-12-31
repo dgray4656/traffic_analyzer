@@ -504,9 +504,20 @@ class PcapTrafficAnalyzer:
                 
                 return (src_ip, src_port, dst_ip, dst_port, protocol)
             else:
-                # Debug: print packet attributes for first few packets
-                if len([p for p in packets_a + packets_b]) < 10:
-                    print(f"DEBUG: Packet has no layer3/layer4. Attributes: {[a for a in dir(pkt) if not a.startswith('_')]}")
+                # Debug: print packet attributes - check if layer3/layer4 exist as attributes at all
+                has_layer3 = hasattr(pkt, 'layer3')
+                has_layer4 = hasattr(pkt, 'layer4')
+                
+                # Try accessing directly
+                try:
+                    l3_val = pkt.layer3
+                    l4_val = getattr(pkt, 'layer4', None)
+                except Exception as e:
+                    l3_val = f"ERROR: {e}"
+                    l4_val = "ERROR"
+                
+                print(f"DEBUG get_key: has_layer3={has_layer3}, has_layer4={has_layer4}, layer3 type={type(pkt.layer3).__name__ if hasattr(pkt, 'layer3') else 'N/A'}, layer4 type={type(l4_val).__name__ if l4_val is not None and isinstance(l4_val, str) else (type(l4_val).__name__ if l4_val is not None else 'NoneType')}")
+                
                 return None
         
         # Determine capture port based on MAC address PAIR (both src and dst)
