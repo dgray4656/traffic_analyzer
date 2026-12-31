@@ -503,29 +503,45 @@ class PcapTrafficAnalyzer:
                 groups[key].append(pkt)
             return groups
 
-        # Match within each direction - Port 1 with Port 2 for same connection (same 5-tuple!)
-        match_configs = [
-            ('a_to_b', 'a_to_b_p1', 'a_to_b_p2'),
-            ('b_to_a', 'b_to_a_p1', 'b_to_a_p2')
-        ]
-        
-        for direction, p1_key, p2_key in match_configs:
-            packets_p1 = group_by_direction_and_port(packets_a)[p1_key]
-            packets_p2 = group_by_direction_and_port(packets_b)[p2_key]
+        # Match packets within each direction that have the SAME 5-tuple (same connection!)
+        # Group packets by direction first, then match by 5-tuple key within each direction
+        for direction in ['a_to_b', 'b_to_a']:
+            if direction == 'a_to_b':
+                all_packets = [p for p in packets_a + packets_b 
+                              if p.src_ip == self.host_a_ip and p.dst_ip == self.host_b_ip]
+            else:  # b_to_a
+                all_packets = [p for p in packets_a + packets_b
+                              if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
             
-            # Build lookup by 5-tuple key for Port 1
-            lookup_p1 = {}
-            for pkt in packets_p1:
+            if not all_packets:
+                continue
+            
+            # Build lookup by 5-tuple key
+            lookup_by_key = {}
+            for pkt in all_packets:
                 key = get_key(pkt)
-                if key not in lookup_p1:
-                    lookup_p1[key] = []
-                lookup_p1[key].append(pkt)
+                if key is None:
+                    continue
+                
+                if key not in lookup_by_key:
+                    lookup_by_key[key] = []
+                lookup_by_key[key].append(pkt)
             
-            # Match with Port 2 packets that have same key (same connection!)
-            for key, pkts_p1 in lookup_p1.items():
-                matching_p2 = [p for p in packets_p2 if get_key(p) == key]
-                for pkt_p1 in pkts_p1:
-                    for pkt_p2 in matching_p2:
+            # For each connection (5-tuple), match packets from different capture points
+            for key, pkts in lookup_by_key.items():
+                if len(pkts) < 2:
+                    continue
+                
+                # Sort by timestamp to get first and second packet at this connection
+                sorted_pkts = sorted(pkts, key=lambda p: p.timestamp)
+                
+                # Match consecutive packets (these are captured at different switchports)
+                for i in range(len(sorted_pkts) - 1):
+                    pkt_p1 = sorted_pkts[i]
+                    pkt_p2 = sorted_pkts[i + 1]
+                    
+                    # Only add if they have different source MACs (different capture points)
+                    if pkt_p1.src_mac != pkt_p2.src_mac:
                         matched_pairs.append((pkt_p1, pkt_p2))
 
         unmatched_count = len(packets_a) + len(packets_b) - 2 * len(matched_pairs)
