@@ -25,8 +25,10 @@ class Packet:
     ip_id: int
     protocol: str
     layer3_len: int
+    packet_num: int  # Original packet number in capture file (0-indexed)
     src_port: int = 0          # TCP/UDP source port (0 if not applicable)
     dst_port: int = 0          # TCP/UDP destination port (0 if not applicable)
+    layer4_len: int = 0        # L4 payload length (TCP/UDP data size)
     layer4_info: Optional[str] = None
 
 
@@ -273,8 +275,10 @@ class PcapTrafficAnalyzer:
                     ip_id=int(ip.id),
                     protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
                     layer3_len=len(ip.data),
+                    packet_num=packet_count,  # Track original packet number in capture file
                     src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
+                    layer4_len=len(ip.data) - len(layer4_info.split()[2:]) if layer4_info and ':' in layer4_info else 0,  # Approximate L4 payload size
                     layer4_info=layer4_info
                 )
 
@@ -420,8 +424,10 @@ class PcapTrafficAnalyzer:
                         ip_id=int(ip.id),
                         protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
                         layer3_len=len(ip.data),
+                        packet_num=packet_count,  # Track original packet number in capture file (from first pass)
                         src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
+                        layer4_len=len(ip.data) - len(layer4_info.split()[2:]) if layer4_info and ':' in layer4_info else 0,  # Approximate L4 payload size
                         layer4_info=layer4_info
                     )
 
