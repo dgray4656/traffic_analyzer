@@ -612,9 +612,9 @@ class PcapTrafficAnalyzer:
                 [p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 2]   
             )
 
-            # Count packets at source port (Port 1) and destination port (Port 2) from MATCHED pairs only
-            flows['A->B'].packets_at_source_port = len(matched_pairs)
-            flows['A->B'].packets_at_dest_port = len(matched_pairs)
+            # Count packets at source port (Port 1) and destination port (Port 2) BEFORE matching
+            flows['A->B'].packets_at_source_port = len([p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 1])
+            flows['A->B'].packets_at_dest_port = len([p for p in a_to_b_packets if get_capture_port(p.src_mac, p.dst_mac) == 2])
             
             # Calculate total bytes at source port from matched packets
             for pkt_p1, pkt_p2 in matched_pairs:
@@ -639,9 +639,9 @@ class PcapTrafficAnalyzer:
                 [p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 1]   
             )
 
-            # Count packets at source port (Port 2) and destination port (Port 1) from MATCHED pairs only
-            flows['B->A'].packets_at_source_port = len(matched_pairs)
-            flows['B->A'].packets_at_dest_port = len(matched_pairs)
+            # Count packets at source port (Port 2) and destination port (Port 1) BEFORE matching
+            flows['B->A'].packets_at_source_port = len([p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 2])
+            flows['B->A'].packets_at_dest_port = len([p for p in b_to_a_packets if get_capture_port(p.src_mac, p.dst_mac) == 1])
             
             # Calculate total bytes at source port from matched packets
             for pkt_p2, pkt_p1 in matched_pairs:
