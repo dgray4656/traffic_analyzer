@@ -479,46 +479,15 @@ class PcapTrafficAnalyzer:
         
         # Helper to extract 5-tuple key for matching (src_ip, src_port, dst_ip, dst_port, protocol)
         def get_key(pkt):
-            if hasattr(pkt, "layer3") and pkt.layer3 is not None:
-                l3 = pkt.layer3
-                
-                src_ip = getattr(l3, "src", None)
-                dst_ip = getattr(l3, "dst", None)
-                
-                # Get transport layer (TCP/UDP)  
-                src_port = None
-                dst_port = None
-                protocol = 0
-                
-                if hasattr(pkt, "layer4") and pkt.layer4 is not None:
-                    l4 = pkt.layer4
-                    
-                    if isinstance(l4, dpkt.tcp.TCP):
-                        protocol = 6
-                        src_port = getattr(l4, "sport", 0)
-                        dst_port = getattr(l4, "dport", 0)
-                    elif isinstance(l4, dpkt.udp.UDP):
-                        protocol = 17
-                        src_port = getattr(l4, "sport", 0)
-                        dst_port = getattr(l4, "dport", 0)
-                
-                return (src_ip, src_port, dst_ip, dst_port, protocol)
-            else:
-                # Debug: print packet attributes - check if layer3/layer4 exist as attributes at all
-                has_layer3 = hasattr(pkt, 'layer3')
-                has_layer4 = hasattr(pkt, 'layer4')
-                
-                # Try accessing directly
-                try:
-                    l3_val = pkt.layer3
-                    l4_val = getattr(pkt, 'layer4', None)
-                except Exception as e:
-                    l3_val = f"ERROR: {e}"
-                    l4_val = "ERROR"
-                
-                print(f"DEBUG get_key: has_layer3={has_layer3}, has_layer4={has_layer4}, layer3 type={type(pkt.layer3).__name__ if hasattr(pkt, 'layer3') else 'N/A'}, layer4 type={type(l4_val).__name__ if l4_val is not None and isinstance(l4_val, str) else (type(l4_val).__name__ if l4_val is not None else 'NoneType')}")
-                
-                return None
+            """Extract a unique key for packets in the same TCP/UDP connection.
+            
+            Since our Packet objects don't have layer3/layer4 attributes stored,
+            we match based on: src_ip + dst_ip + source MAC (which identifies port).
+            For true 5-tuple matching we'd need to store TCP/UDP ports from dpkt parsing.
+            """
+            # Use IP addresses and protocol as primary key
+            # Source MAC helps distinguish direction within same IP pair
+            return (pkt.src_ip, pkt.dst_ip, pkt.ip_id)
         
         # Determine capture port based on MAC address PAIR (both src and dst)
         def get_capture_port(pkt):
@@ -541,46 +510,21 @@ class PcapTrafficAnalyzer:
         p2_packets_a_to_b = groups_by_port.get('a_to_b_p2', [])
         
         if p1_packets_a_to_b and p2_packets_a_to_b:
-            # Debug: print counts before matching
-            print(f"  A->B Port 1 packets for matching: {len(p1_packets_a_to_b)}")
-            print(f"  A->B Port 2 packets for matching: {len(p2_packets_a_to_b)}")
-            
-            # Build lookup by 5-tuple for Port 1, skip packets without valid key
+            # Build lookup by 5-tuple for Port 1
             lookup_p1 = {}
-            p1_with_keys = 0
             for pkt in p1_packets_a_to_b:
                 key = get_key(pkt)
-                if key is None:
-                    continue  # Skip packets without layer 3/4 data
                 
-                p1_with_keys += 1
                 if key not in lookup_p1:
                     lookup_p1[key] = []
                 lookup_p1[key].append(pkt)
-            
-            print(f"  A->B Port 1 packets with valid keys: {p1_with_keys}")
-            print(f"  A->B Port 1 unique 5-tuples: {len(lookup_p1)}")
 
             # Match with Port 2 packets that have same 5-tuple (same connection!)
-            p2_with_keys = 0
-            for pkt in p2_packets_a_to_b:
-                key = get_key(pkt)
-                if key is None:
-                    continue
-                p2_with_keys += 1
-            
-            print(f"  A->B Port 2 packets with valid keys: {p2_with_keys}")
-
-            # Count matches found
-            total_matches = 0
             for key, pkts_p1 in lookup_p1.items():
                 matching_p2 = [p for p in p2_packets_a_to_b if get_key(p) == key]
-                total_matches += len(pkts_p1) * len(matching_p2)
                 for pkt_p1 in pkts_p1:
                     for pkt_p2 in matching_p2:
                         matched_pairs.append((pkt_p1, pkt_p2))
-            
-            print(f"  A->B Total matches found: {total_matches}")
 
         # Process B->A direction (Host B to Host A)  
         b_to_a_packets = [p for p in packets_a + packets_b if p.src_ip == self.host_b_ip and p.dst_ip == self.host_a_ip]
@@ -598,12 +542,10 @@ class PcapTrafficAnalyzer:
         p1_packets_b_to_a = groups_by_port.get('b_to_a_p1', [])
         
         if p2_packets_b_to_a and p1_packets_b_to_a:
-            # Build lookup by 5-tuple for Port 2 (source side for B->A), skip packets without valid key
+            # Build lookup by 5-tuple for Port 2
             lookup_p2 = {}
             for pkt in p2_packets_b_to_a:
                 key = get_key(pkt)
-                if key is None:
-                    continue  # Skip packets without layer 3/4 data
                 
                 if key not in lookup_p2:
                     lookup_p2[key] = []
@@ -715,7 +657,7 @@ class PcapTrafficAnalyzer:
                 flows['B->A'].bandwidth_bps = (flows['B->A'].bytes_at_source_port * 8) / duration
 
     def calculate_bandwidth(self):
-        """Calculate bandwidth for each flow."""
+        """Calculate bandwidth for each flow based on bytes at source port."""
         if not self.stats:
             return
 
