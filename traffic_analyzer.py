@@ -478,10 +478,17 @@ class PcapTrafficAnalyzer:
         # Group ALL packets by direction AND capture port (MAC-based)
         def get_capture_port(pkt):
             mac_norm = pkt.src_mac.replace(":", "").upper()
-            if mac_norm in ["64C901FECA0D", "8E3E9D7A57B1"]:  # Your Port A MACs
+            if mac_norm == self.mac_a_port1:
                 return 1
-            else:  # All other MACs are Port B
+            elif mac_norm == self.mac_a_port2:
                 return 2
+            elif mac_norm == self.mac_b_port1:
+                return 3
+            elif mac_norm == self.mac_b_port2:
+                return 4
+            else:  # Unknown MAC - treat as port 0 (uncaptured)
+                print(f"Warning: Unknown MAC address at capture analysis: {pkt.src_mac}")
+                return 0
         
         def group_by_direction_and_port(packets):
             """Group packets into: A->B from P1, A->B from P2, B->A from P1, B->A from P2"""
@@ -504,7 +511,7 @@ class PcapTrafficAnalyzer:
             return groups
 
         # Match packets within each direction that have the SAME 5-tuple (same connection!)
-        # Group packets by direction first, then match by 5-tuple key within each direction
+        # Group ALL packets from both captures by direction first, then match by 5-tuple key
         for direction in ['a_to_b', 'b_to_a']:
             if direction == 'a_to_b':
                 all_packets = [p for p in packets_a + packets_b 
@@ -516,29 +523,31 @@ class PcapTrafficAnalyzer:
             if not all_packets:
                 continue
             
-            # Build lookup by 5-tuple key
+            # Build lookup by 5-tuple key, including capture port info
             lookup_by_key = {}
             for pkt in all_packets:
                 key = get_key(pkt)
-                if key is None:
+                port = get_capture_port(pkt)
+                
+                if key is None or port == 0:  # Skip unknown MACs
                     continue
                 
                 if key not in lookup_by_key:
                     lookup_by_key[key] = []
-                lookup_by_key[key].append(pkt)
+                lookup_by_key[key].append((pkt, port))
             
-            # For each connection (5-tuple), match packets from different capture points
-            for key, pkts in lookup_by_key.items():
-                if len(pkts) < 2:
+            # For each connection (5-tuple), match packets from different capture ports
+            for key, pkts_with_ports in lookup_by_key.items():
+                if len(pkts_with_ports) < 2:
                     continue
                 
                 # Sort by timestamp to get first and second packet at this connection
-                sorted_pkts = sorted(pkts, key=lambda p: p.timestamp)
+                sorted_pkts = sorted(pkts_with_ports, key=lambda x: x[0].timestamp)
                 
-                # Match consecutive packets (these are captured at different switchports)
+                # Match consecutive packets with different source MACs (different capture points)
                 for i in range(len(sorted_pkts) - 1):
-                    pkt_p1 = sorted_pkts[i]
-                    pkt_p2 = sorted_pkts[i + 1]
+                    pkt_p1, port_p1 = sorted_pkts[i]
+                    pkt_p2, port_p2 = sorted_pkts[i + 1]
                     
                     # Only add if they have different source MACs (different capture points)
                     if pkt_p1.src_mac != pkt_p2.src_mac:
