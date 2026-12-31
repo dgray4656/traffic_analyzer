@@ -523,6 +523,15 @@ class PcapTrafficAnalyzer:
         
         print(f"DEBUG A->B Port 1: {len(p1_packets_a_to_b)}, Port 2: {len(p2_packets_a_to_b)}")
         
+        # Show sample keys from each port
+        if p1_packets_a_to_b:
+            key1 = get_key(p1_packets_a_to_b[0])
+            print(f"DEBUG A->B Sample Port 1 key (frame {p1_packets_a_to_b[0].packet_num}): {key1}")
+        
+        if p2_packets_a_to_b:
+            key2 = get_key(p2_packets_a_to_b[0])
+            print(f"DEBUG A->B Sample Port 2 key (frame {p2_packets_a_to_b[0].packet_num}): {key2}")
+        
         if p1_packets_a_to_b and p2_packets_a_to_b:
             # Build lookup by 5-tuple for Port 1 - store as list of packets per key
             lookup_p1 = defaultdict(list)
@@ -567,8 +576,9 @@ class PcapTrafficAnalyzer:
         p2_packets_b_to_a = groups_by_port.get('b_to_a_p2', [])
         p1_packets_b_to_a = groups_by_port.get('b_to_a_p1', [])
         
+        print(f"DEBUG B->A Port 2: {len(p2_packets_b_to_a)}, Port 1: {len(p1_packets_b_to_a)}")
+        
         if p2_packets_b_to_a and p1_packets_b_to_a:
-            # Build lookup by 5-tuple for Port 2 (source side for B->A)
             lookup_p2 = defaultdict(list)
             for pkt in p2_packets_b_to_a:
                 key = get_key(pkt)
@@ -576,6 +586,10 @@ class PcapTrafficAnalyzer:
                 if key not in lookup_p2:
                     lookup_p2[key] = []
                 lookup_p2[key].append(pkt)
+            
+            # Show sample B->A keys
+            if p2_packets_b_to_a:
+                print(f"DEBUG B->A Sample Port 2 key (frame {p2_packets_b_to_a[0].packet_num}): {get_key(p2_packets_b_to_a[0])}")
             
             # Build lookup by 5-tuple for Port 1 (destination side for B->A)
             lookup_p1 = defaultdict(list)
@@ -586,7 +600,12 @@ class PcapTrafficAnalyzer:
                     lookup_p1[key] = []
                 lookup_p1[key].append(pkt)
             
+            # Show sample B->A Port 1 keys and count unique keys
+            if p1_packets_b_to_a:
+                print(f"DEBUG B->A Sample Port 1 key (frame {p1_packets_b_to_a[0].packet_num}): {get_key(p1_packets_b_to_a[0])}")
+            
             # For each connection (5-tuple), match packets sequentially by timestamp
+            print(f"DEBUG B->A Port 2 unique keys: {len(lookup_p2)}, Port 1 unique keys: {len(lookup_p1)}")
             for key in lookup_p2.keys():
                 pkts_p2 = sorted(lookup_p2[key], key=lambda p: p.timestamp)
                 pkts_p1 = sorted(lookup_p1.get(key, []), key=lambda p: p.timestamp)
@@ -594,6 +613,8 @@ class PcapTrafficAnalyzer:
                 # Match consecutive packets (1-to-1 pairing based on timestamp order)
                 for pkt_p2, pkt_p1 in zip(pkts_p2, pkts_p1):
                     matched_pairs.append((pkt_p2, pkt_p1))
+        
+        print(f"DEBUG B->A matched pairs: {len(matched_pairs)}")
 
         unmatched_count = len(packets_a) + len(packets_b) - 2 * len(matched_pairs)
         return matched_pairs, unmatched_count
