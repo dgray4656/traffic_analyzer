@@ -716,6 +716,12 @@ class PcapTrafficAnalyzer:
         def get_capture_port(pkt):
             return self._determine_capture_port(pkt.src_mac, pkt.dst_mac)
 
+        # Get matched pairs for reporting count
+        matched_pairs, _ = self._match_packets_by_5tuple(
+            [p for p in a_to_b_packets],  # All A->B packets  
+            [p for p in b_to_a_packets]   # All B->A packets
+        )
+
         print(f"Matched packet pairs: {len(matched_pairs)}\n")
         print(f"{'IP.ID':>10} {'Port A MAC':<25} {'Port B MAC':<25} {'Delay (ms)':>14}")
         print("-"*78)
