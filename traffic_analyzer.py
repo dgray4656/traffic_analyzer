@@ -283,7 +283,7 @@ class PcapTrafficAnalyzer:
                     packet_num=getattr(eth, 'frame', None).number if hasattr(eth, 'frame') and eth.frame is not None else filtered_count + 1,
                     src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                    layer4_len=layer4_len,  # TCP/UDP payload size calculated above
+                    layer4_len=getattr(eth, 'frame', None).length if hasattr(eth, 'frame') and eth.frame is not None else 0,
                     layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport} if isinstance(ip.data, dpkt.udp.UDP) else ''",
                 )
 
@@ -292,8 +292,8 @@ class PcapTrafficAnalyzer:
                 filtered_count += 1
                 
                 if filtered_count <= 3:
-                    frame_len = len(buf) if buf else 0
-                    print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, raw_buffer_len={frame_len}")
+                    frame_len = getattr(eth, 'frame', None).length if hasattr(eth, 'frame') and eth.frame is not None else 0
+                    print(f"DEBUG parsed packet #{filtered_count}: frame.length={frame_len}, protocol={parsed_packet.protocol}")
 
             print(f"Parsed {filtered_count} packets total (matching configured hosts)")
 
@@ -444,7 +444,7 @@ class PcapTrafficAnalyzer:
                         packet_num=getattr(eth, 'frame', None).number if hasattr(eth, 'frame') and eth.frame is not None else filtered_count + 1,
                         src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                        layer4_len=layer4_len,
+                        layer4_len=getattr(eth, 'frame', None).length if hasattr(eth, 'frame') and eth.frame is not None else 0,
                         layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport}",
                     )
 
@@ -453,8 +453,8 @@ class PcapTrafficAnalyzer:
                     filtered_count += 1
                     
                     if filtered_count <= 3:
-                        frame_len = len(buf) if buf else 0
-                        print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, raw_buffer_len={frame_len}")
+                        frame_len = getattr(eth, 'frame', None).length if hasattr(eth, 'frame') and eth.frame is not None else 0
+                        print(f"DEBUG parsed packet #{filtered_count}: frame.length={frame_len}, protocol={parsed_packet.protocol}")
 
                 except Exception:
                     continue
