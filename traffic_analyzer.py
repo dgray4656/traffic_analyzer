@@ -301,18 +301,29 @@ class PcapTrafficAnalyzer:
         """Raw binary pcap parser - Windows compatible."""
         # Read pcap global header (24 bytes)
         with open(path, "rb") as f:
-            magic = struct.unpack("<I", f.read(4))[0]
+            magic_be = struct.unpack(">I", f.read(4))[0]  # Big endian first
+            magic_le = struct.unpack("<I", f.read(-4 + 4))[0] if len(f.seekable()) else None
+            
+            # Check which endianness we have by reading header bytes directly
+            f.seek(3)  # Go back to after magic number
+            header_bytes = f.read(16)
+            
+            # Try big-endian first
+            try:
+                ts_sec_be, ts_usec_be, snaplen_be, netmask_be = struct.unpack(">IIII", header_bytes)
+                endian = ">"
+                print(f"PCAP is BIG ENDIAN (magic={hex(magic_be)})")
+            except Exception:
+                # Try little-endian
+                try:
+                    ts_sec_le, ts_usec_le, snaplen_le, netmask_le = struct.unpack("<IIII", header_bytes)
+                    endian = "<"
+                    print(f"PCAP is LITTLE ENDIAN (magic={hex(magic_be)})")
+                except Exception:
+                    print(f"Invalid pcap magic number: {hex(magic_be)}")
+                    return
 
-            # Check endianness
-            if magic == 0xa1b2c3d4:
-                endian = ">"  # Big endian (network order)
-            elif magic == 0xd4c3b2a1:
-                endian = "<"  # Little endian
-            else:
-                print(f"Invalid pcap magic number: {hex(magic)}")
-                return
-
-            ts_sec, ts_usec, snaplen, netmask = struct.unpack(endian + "IIII", f.read(16))
+            ts_sec, ts_usec, snaplen, netmask = struct.unpack(endian + "IIII", header_bytes)
 
             all_ips = set()
             macs_found = set()
