@@ -283,7 +283,7 @@ class PcapTrafficAnalyzer:
                     packet_num=filtered_count + 1,
                     src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                    layer4_len=len(buf),
+                    layer4_len=layer4_len,
                     layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport} if isinstance(ip.data, dpkt.udp.UDP) else ''",
                 )
 
