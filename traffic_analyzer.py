@@ -303,11 +303,11 @@ class PcapTrafficAnalyzer:
         with open(path, "rb") as f:
             magic = struct.unpack("<I", f.read(4))[0]
 
-            # Check endianness (little-endian first, then big-endian)
-            if magic == 0xd4c3b2a1:
-                endian = "<"  # Little endian (most common on Windows/Linux)
-            elif magic == 0xa1b2c3d4:
-                endian = ">"  # Big endian
+            # Check endianness
+            if magic == 0xa1b2c3d4:
+                endian = ">"  # Big endian (network order)
+            elif magic == 0xd4c3b2a1:
+                endian = "<"  # Little endian
             else:
                 print(f"Invalid pcap magic number: {hex(magic)}")
                 return
