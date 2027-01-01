@@ -177,7 +177,7 @@ class PcapTrafficAnalyzer:
             all_packets_list = []
             with open(path, "rb") as f2:
                 pcap2 = dpkt.pcap.Reader(f2)
-                for ts, buf in pcap2:
+                for ts, incl_len, orig_len, buf in pcap2:
                     all_packets_list.append((ts, buf))
             all_ips = set()
             macs_found = set()
@@ -227,7 +227,7 @@ class PcapTrafficAnalyzer:
             all_packets_list = []
             with open(path, "rb") as f:
                 pcap2 = dpkt.pcap.Reader(f)
-                for ts, buf in pcap2:
+                for ts, incl_len, orig_len, buf in pcap2:
                     all_packets_list.append((ts, buf))
 
             # Second pass - filter for our hosts only
