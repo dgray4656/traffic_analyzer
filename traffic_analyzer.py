@@ -14,6 +14,7 @@ import struct
 import socket
 
 
+
 @dataclass
 class Packet:
     """Represents a single packet with metadata."""
@@ -30,6 +31,7 @@ class Packet:
     dst_port: int = 0          # TCP/UDP destination port (0 if not applicable)
     layer4_len: int = 0        # L4 payload length (TCP/UDP data size)
     layer4_info: Optional[str] = None
+
 
 
 @dataclass
@@ -77,6 +79,7 @@ class FlowStats:
     @property
     def max_latency_ms(self) -> float:
         return max(self.latencies) if self.latencies else 0.0
+
 
 
 class PcapTrafficAnalyzer:
@@ -283,11 +286,11 @@ class PcapTrafficAnalyzer:
                 )
 
                 # DEBUG: Print first few packets to verify size values are correct
-                if filtered_count < 3:
-                    print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={protocol}")
-
                 self.packets[src_ip].append(parsed_packet)
                 filtered_count += 1
+                
+                if filtered_count <= 3:
+                    print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={parsed_packet.protocol}")
 
             print(f"Parsed {filtered_count} packets total (matching configured hosts)")
 
@@ -386,7 +389,7 @@ class PcapTrafficAnalyzer:
 
                     if not isinstance(eth.data, dpkt.ip.IP):
                         continue
-
+                    
                     ip = eth.data
                     # Debug: Check IP field types - wrap with int() to handle any type
                     try:
@@ -438,16 +441,17 @@ class PcapTrafficAnalyzer:
                     )
 
                     # DEBUG: Print first few packets to verify size values are correct
-                    if filtered_count < 3:
-                        print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={protocol}")
-
                     self.packets[src_ip].append(parsed_packet)
                     filtered_count += 1
+                    
+                    if filtered_count <= 3:
+                        print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={parsed_packet.protocol}")
 
                 except Exception:
                     continue
 
             print(f"Parsed {filtered_count} packets total (matching configured hosts)")
+
 
 
     def _determine_capture_port(self, src_mac: str) -> int:
@@ -627,6 +631,7 @@ class PcapTrafficAnalyzer:
 
         unmatched_count = len(packets_a) + len(packets_b) - 2 * len(matched_pairs)
         return matched_pairs, unmatched_count
+    
     def calculate_flow_statistics(self):
         """Calculate statistics for each unidirectional flow."""
         flows = {}
