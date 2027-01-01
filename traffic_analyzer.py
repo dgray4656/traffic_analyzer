@@ -290,7 +290,7 @@ class PcapTrafficAnalyzer:
                 filtered_count += 1
                 
                 if filtered_count <= 3:
-                    print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={parsed_packet.protocol}")
+                    print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, frame.length={getattr(eth, 'frame', None).length}")
 
             print(f"Parsed {filtered_count} packets total (matching configured hosts)")
 
@@ -445,7 +445,7 @@ class PcapTrafficAnalyzer:
                     filtered_count += 1
                     
                     if filtered_count <= 3:
-                        print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={parsed_packet.protocol}")
+                        print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, frame.length={getattr(eth, 'frame', None).length}")
 
                 except Exception:
                     continue
