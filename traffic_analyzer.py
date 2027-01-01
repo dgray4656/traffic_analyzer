@@ -173,12 +173,23 @@ class PcapTrafficAnalyzer:
             # First pass: collect all IPs and MACs for diagnostics (pre-load packets)
             packet_count = 0
             
-            # Pre-read ALL packets into list to avoid EOF issue on second iteration
+            # Pre-read ALL packets into list to avoid EOF issue on second iteration (cross-platform)
             all_packets_list = []
             with open(path, "rb") as f2:
-                pcap2 = dpkt.pcap.Reader(f2)
-                for ts, incl_len, orig_len, buf in pcap2:
-                    all_packets_list.append((ts, buf))
+                magic = struct.unpack("<I", f2.read(4))[0]
+                endian = ">" if magic == 0xa1b2c3d4 else ("<" if magic == 0xd4c3b2a1 else "")
+                ts_sec, ts_usec, incl_len, orig_len = struct.unpack(endian + "IIII", f2.read(16))
+                
+                while True:
+                    header = f2.read(16)
+                    if len(header) < 16 or header == b"":
+                        break
+                    
+                    ts_sec2, ts_usec2, incl_len2, orig_len2 = struct.unpack(endian + "IIII", header)
+                    data = f2.read(incl_len2)
+                    
+                    if len(data) >= 14:  # Minimum Ethernet frame
+                        all_packets_list.append((ts_sec + ts_usec / 1e6, data))
             all_ips = set()
             macs_found = set()
 
@@ -223,12 +234,23 @@ class PcapTrafficAnalyzer:
                 print(f"WARNING: Neither {self.host_a_ip} nor {self.host_b_ip} found in pcap!")
                 return
 
-            # Pre-load all packets to avoid EOF issue on second iteration
+            # Pre-load all packets to avoid EOF issue on second iteration (cross-platform)
             all_packets_list = []
             with open(path, "rb") as f:
-                pcap2 = dpkt.pcap.Reader(f)
-                for ts, incl_len, orig_len, buf in pcap2:
-                    all_packets_list.append((ts, buf))
+                magic = struct.unpack("<I", f.read(4))[0]
+                endian = ">" if magic == 0xa1b2c3d4 else ("<" if magic == 0xd4c3b2a1 else "")
+                ts_sec, ts_usec, incl_len, orig_len = struct.unpack(endian + "IIII", f.read(16))
+                
+                while True:
+                    header = f.read(16)
+                    if len(header) < 16 or header == b"":
+                        break
+                    
+                    ts_sec2, ts_usec2, incl_len2, orig_len2 = struct.unpack(endian + "IIII", header)
+                    data = f.read(incl_len2)
+                    
+                    if len(data) >= 14:  # Minimum Ethernet frame
+                        all_packets_list.append((ts_sec + ts_usec / 1e6, data))
 
             # Second pass - filter for our hosts only
             filtered_count = 0
