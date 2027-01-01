@@ -264,10 +264,12 @@ class PcapTrafficAnalyzer:
                 layer4_len = 0
                 if isinstance(ip.data, dpkt.tcp.TCP):
                     tcp = ip.data
-                    layer4_len = len(tcp.payload) if hasattr(tcp, 'payload') else 0
+                    payload_size = len(tcp.payload) if hasattr(tcp, 'payload') else "NO PAYLOAD"
+                    layer4_len = payload_size if isinstance(payload_size, int) else 0
                 elif isinstance(ip.data, dpkt.udp.UDP):
                     udp = ip.data
-                    layer4_len = len(udp.payload) if hasattr(udp, 'payload') else 0
+                    payload_size = len(udp.payload) if hasattr(udp, 'payload') else "NO PAYLOAD"  
+                    layer4_len = payload_size if isinstance(payload_size, int) else 0
 
                 parsed_packet = Packet(
                     timestamp=ts,
@@ -420,12 +422,17 @@ class PcapTrafficAnalyzer:
                     layer4_len = 0
                     if isinstance(ip.data, dpkt.tcp.TCP):
                         tcp = ip.data
-                        layer4_len = len(tcp.payload) if hasattr(tcp, 'payload') else 0
-                    elif isinstance(ip.data, dpkt.udp.UDP):
-                        udp = ip.data
-                        layer4_len = len(udp.payload) if hasattr(udp, 'payload') else 0
-                    
-                    parsed_packet = Packet(
+                        layer4_len = 0
+                        if isinstance(ip.data, dpkt.tcp.TCP):
+                            tcp = ip.data
+                            payload_size = len(tcp.payload) if hasattr(tcp, 'payload') else "NO PAYLOAD"
+                            layer4_len = payload_size if isinstance(payload_size, int) else 0
+                        elif isinstance(ip.data, dpkt.udp.UDP):
+                            udp = ip.data
+                            payload_size = len(udp.payload) if hasattr(udp, 'payload') else "NO PAYLOAD"  
+                            layer4_len = payload_size if isinstance(payload_size, int) else 0
+                        
+                        parsed_packet = Packet(
                         timestamp=ts_sec + ts_usec / 1000000.0,
                         src_mac=src_mac,
                         dst_mac=dst_mac,
