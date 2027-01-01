@@ -258,13 +258,13 @@ class PcapTrafficAnalyzer:
                    and not (src_ip == self.host_b_ip and dst_ip == self.host_a_ip):
                     continue
 
-                layer4_info = ""
+                layer4_len = 0
                 if isinstance(ip.data, dpkt.tcp.TCP):
                     tcp = ip.data
-                    layer4_info = f"TCP {tcp.sport}->{tcp.dport}"
+                    layer4_len = len(tcp.payload) if hasattr(tcp, 'payload') else 0
                 elif isinstance(ip.data, dpkt.udp.UDP):
                     udp = ip.data
-                    layer4_info = f"UDP {udp.sport}->{udp.dport}"
+                    layer4_len = len(udp.payload) if hasattr(udp, 'payload') else 0
 
                 parsed_packet = Packet(
                     timestamp=ts,
@@ -278,8 +278,8 @@ class PcapTrafficAnalyzer:
                     packet_num=getattr(eth, 'frame', None).number if hasattr(eth, 'frame') and eth.frame is not None else filtered_count + 1,  # Use dpkt's frame.number or fallback to counter
                     src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                    layer4_len=len(getattr(tcp, 'payload', b'')) if isinstance(ip.data, dpkt.tcp.TCP) else len(getattr(udp, 'payload', b'')) if isinstance(ip.data, dpkt.udp.UDP) else 0,  # Actual TCP/UDP payload size
-                    layer4_info=layer4_info
+                    layer4_len=layer4_len,  # TCP/UDP payload size calculated above
+                    layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport} if isinstance(ip.data, dpkt.udp.UDP) else ''",
                 )
 
                 self.packets[src_ip].append(parsed_packet)
@@ -408,14 +408,15 @@ class PcapTrafficAnalyzer:
                     src_mac = eth.src.hex().upper()
                     dst_mac = eth.dst.hex().upper()
 
-                    layer4_info = ""
+                    # Calculate payload length before accessing tcp/udp variables
+                    layer4_len = 0
                     if isinstance(ip.data, dpkt.tcp.TCP):
                         tcp = ip.data
-                        layer4_info = f"TCP {tcp.sport}->{tcp.dport}"
+                        layer4_len = len(tcp.payload) if hasattr(tcp, 'payload') else 0
                     elif isinstance(ip.data, dpkt.udp.UDP):
                         udp = ip.data
-                        layer4_info = f"UDP {udp.sport}->{udp.dport}"
-
+                        layer4_len = len(udp.payload) if hasattr(udp, 'payload') else 0
+                    
                     parsed_packet = Packet(
                         timestamp=ts_sec + ts_usec / 1000000.0,
                         src_mac=src_mac,
@@ -428,8 +429,8 @@ class PcapTrafficAnalyzer:
                         packet_num=getattr(eth, 'frame', None).number if hasattr(eth, 'frame') and eth.frame is not None else filtered_count + 1,  # Use dpkt's frame.number or fallback to counter
                         src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                        layer4_len=len(getattr(tcp, 'payload', b'')) if isinstance(ip.data, dpkt.tcp.TCP) else len(getattr(udp, 'payload', b'')) if isinstance(ip.data, dpkt.udp.UDP) else 0,  # Actual TCP/UDP payload size
-                        layer4_info=layer4_info
+                        layer4_len=layer4_len,
+                        layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport}",
                     )
 
                     self.packets[src_ip].append(parsed_packet)
@@ -794,11 +795,11 @@ class PcapTrafficAnalyzer:
                     delay_ms = round((pkt_p2.timestamp - pkt_p1.timestamp) * 1000, 3)
                     # Show full unique identifier: src_ip:sport>dst_ip:dport:protocol:ip_id
                     unique_id = f"{pkt_p1.src_ip}:{pkt_p1.src_port}->{pkt_p1.dst_ip}:{pkt_p1.dst_port}:{pkt_p1.protocol}:{hex(pkt_p1.ip_id)}"
-                    print(f"A->B     {unique_id:<60} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {pkt_p2.packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {delay_ms:>14.3f}")
+                    print(f"A->B     {unique_id:<60} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer3_len:>13} {pkt_p2.packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer3_len:>13} {delay_ms:>14.3f}")
                 else:
                     # No match found - lost packet
                     unique_id = f"{pkt_p1.src_ip}:{pkt_p1.src_port}->{pkt_p1.dst_ip}:{pkt_p1.dst_port}:{pkt_p1.protocol}:{hex(pkt_p1.ip_id)}"
-                    print(f"A->B     {unique_id:<60} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
+                    print(f"A->B     {unique_id:<60} {pkts_p1[0].packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer3_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
 
         # Process B->A: Port 2 (source capture point) -> Port 1 (destination capture point)
         b_to_a_by_5tuple = defaultdict(lambda: {"port2": [], "port1": []})
@@ -841,11 +842,11 @@ class PcapTrafficAnalyzer:
                     delay_ms = round((pkt_p1.timestamp - pkt_p2.timestamp) * 1000, 3)
                     # Show full unique identifier: src_ip:sport>dst_ip:dport:protocol:ip_id
                     unique_id = f"{pkt_p2.src_ip}:{pkt_p2.src_port}->{pkt_p2.dst_ip}:{pkt_p2.dst_port}:{pkt_p2.protocol}:{hex(pkt_p2.ip_id)}"
-                    print(f"B->A     {unique_id:<60} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {pkt_p1.packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer4_len:>13} {delay_ms:>14.3f}")
+                    print(f"B->A     {unique_id:<60} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer3_len:>13} {pkt_p1.packet_num:>12} {pkt_p1.timestamp:>20.6f} {pkt_p1.layer3_len:>13} {delay_ms:>14.3f}")
                 else:
                     # No match found - lost packet
                     unique_id = f"{pkt_p2.src_ip}:{pkt_p2.src_port}->{pkt_p2.dst_ip}:{pkt_p2.dst_port}:{pkt_p2.protocol}:{hex(pkt_p2.ip_id)}"
-                    print(f"B->A     {unique_id:<60} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer4_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
+                    print(f"B->A     {unique_id:<60} {pkts_p2[0].packet_num:>12} {pkt_p2.timestamp:>20.6f} {pkt_p2.layer3_len:>13} {'N/A':<20} {'N/A':<17} {'N/A':<15} {'N/A':>14}")
 def main():
     """Main entry point."""
     parser = argparse.ArgumentParser(
