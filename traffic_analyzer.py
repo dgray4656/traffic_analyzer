@@ -274,13 +274,17 @@ class PcapTrafficAnalyzer:
                     dst_ip=dst_ip,
                     ip_id=int(ip.id),
                     protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
-                    layer3_len=len(ip.data),
+                    layer3_len=len(ip.data),  # DEBUG: this is TCP/UDP payload size (ip.data length)
                     packet_num=getattr(eth, 'frame', None).number if hasattr(eth, 'frame') and eth.frame is not None else filtered_count + 1,  # Use dpkt's frame.number or fallback to counter
                     src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                     layer4_len=layer4_len,  # TCP/UDP payload size calculated above
                     layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport} if isinstance(ip.data, dpkt.udp.UDP) else ''",
                 )
+
+                # DEBUG: Print first few packets to verify size values are correct
+                if filtered_count < 3:
+                    print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={protocol}")
 
                 self.packets[src_ip].append(parsed_packet)
                 filtered_count += 1
@@ -425,13 +429,17 @@ class PcapTrafficAnalyzer:
                         dst_ip=dst_ip,
                         ip_id=int(ip.id),
                         protocol="TCP" if isinstance(ip.data, dpkt.tcp.TCP) else ("UDP" if isinstance(ip.data, dpkt.udp.UDP) else "ICMP"),
-                        layer3_len=len(ip.data),
+                        layer3_len=len(ip.data),  # DEBUG: this is TCP/UDP payload size (ip.data length)
                         packet_num=getattr(eth, 'frame', None).number if hasattr(eth, 'frame') and eth.frame is not None else filtered_count + 1,  # Use dpkt's frame.number or fallback to counter
                         src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         layer4_len=layer4_len,
                         layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport}",
                     )
+
+                    # DEBUG: Print first few packets to verify size values are correct
+                    if filtered_count < 3:
+                        print(f"DEBUG parsed packet #{filtered_count}: layer4_len={layer4_len}, ip.id={int(ip.id)}, protocol={protocol}")
 
                     self.packets[src_ip].append(parsed_packet)
                     filtered_count += 1
