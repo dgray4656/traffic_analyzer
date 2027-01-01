@@ -433,17 +433,14 @@ class PcapTrafficAnalyzer:
                     layer4_len = 0
                     if isinstance(ip.data, dpkt.tcp.TCP):
                         tcp = ip.data
-                        layer4_len = 0
-                        if isinstance(ip.data, dpkt.tcp.TCP):
-                            tcp = ip.data
-                            payload_size = len(tcp.payload) if hasattr(tcp, 'payload') else "NO PAYLOAD"
-                            layer4_len = payload_size if isinstance(payload_size, int) else 0
-                        elif isinstance(ip.data, dpkt.udp.UDP):
-                            udp = ip.data
-                            payload_size = len(udp.payload) if hasattr(udp, 'payload') else "NO PAYLOAD"  
-                            layer4_len = payload_size if isinstance(payload_size, int) else 0
-                        
-                        parsed_packet = Packet(
+                        payload_size = len(tcp.payload) if hasattr(tcp, 'payload') else "NO PAYLOAD"
+                        layer4_len = payload_size if isinstance(payload_size, int) else 0
+                    elif isinstance(ip.data, dpkt.udp.UDP):
+                        udp = ip.data
+                        payload_size = len(udp.payload) if hasattr(udp, 'payload') else "NO PAYLOAD"  
+                        layer4_len = payload_size if isinstance(payload_size, int) else 0
+                    
+                    parsed_packet = Packet(
                         timestamp=ts_sec + ts_usec / 1000000.0,
                         src_mac=src_mac,
                         dst_mac=dst_mac,
@@ -455,7 +452,7 @@ class PcapTrafficAnalyzer:
                         packet_num=filtered_count + 1,
                         src_port=getattr(tcp, 'sport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'sport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
                         dst_port=getattr(tcp, 'dport', 0) if isinstance(ip.data, dpkt.tcp.TCP) else (getattr(udp, 'dport', 0) if isinstance(ip.data, dpkt.udp.UDP) else 0),
-                        layer4_len=len(data),
+                        layer4_len=layer4_len,
                         layer4_info=f"TCP {tcp.sport}->{tcp.dport}" if isinstance(ip.data, dpkt.tcp.TCP) else f"UDP {udp.sport}->{udp.dport}",
                     )
 
