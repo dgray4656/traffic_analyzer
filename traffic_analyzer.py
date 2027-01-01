@@ -292,8 +292,8 @@ class PcapTrafficAnalyzer:
                 filtered_count += 1
                 
                 if filtered_count <= 3:
-                    total_len = eth.h.len + len(eth.data) if hasattr(eth, 'h') else 0
-                    print(f"DEBUG packet #{filtered_count}: frame.total={total_len} bytes, protocol={parsed_packet.protocol}")
+                    frame_total = eth.length
+                    print(f"DEBUG packet #{filtered_count}: frame.total={frame_total} bytes, protocol={parsed_packet.protocol}")
 
             print(f"Parsed {filtered_count} packets total (matching configured hosts)")
 
@@ -453,8 +453,8 @@ class PcapTrafficAnalyzer:
                     filtered_count += 1
                     
                     if filtered_count <= 3:
-                        total_len = eth.h.len + len(eth.data) if hasattr(eth, 'h') else 0
-                        print(f"DEBUG packet #{filtered_count}: frame.total={total_len} bytes, protocol={parsed_packet.protocol}")
+                        frame_total = eth.length
+                        print(f"DEBUG packet #{filtered_count}: frame.total={frame_total} bytes, protocol={parsed_packet.protocol}")
 
                 except Exception:
                     continue
